@@ -1,0 +1,176 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --black: #000000;
+  --light-black: #181818;
+  --custom-white: #f9f9f9;
+  --transparent-0-5: rgba(222, 222, 222, 0.05);
+  --grey: #828282;
+  --violet: #e300c6;
+  --blue: #2400ff;
+  --purple: #bf56ff;
+  --yellow: #ffff00;
+  --white-0-2: rgba(255, 255, 255, 0.2);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+html {
+  font-size: 16px;
+  scroll-behavior: auto;
+  background-color: #000000;
+  color: #f9f9f9;
+  overflow-x: clip;
+}
+
+@media screen and (min-width: 1441px) and (max-width: 1920px) {
+  html {
+    font-size: calc(10px + 0.416666667vw);
+  }
+}
+
+body {
+  margin: 0;
+  background-color: #000000;
+  color: #f9f9f9;
+  font-family: 'Manrope', system-ui, sans-serif;
+  overflow-x: clip;
+}
+
+/* Custom Neon Polygon Cursor on fine desktop pointers */
+@media (hover: hover) and (pointer: fine) {
+  html, body, a, button, [role="button"], input, textarea, select {
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 22 22' fill='none'%3E%3Cpath d='M3 2L19 9.5L11.5 12.2L8.8 19.5L3 2Z' fill='%23BF56FF' stroke='%23FFFFFF' stroke-width='1.2' stroke-linejoin='round'/%3E%3C/svg%3E") 3 2, auto;
+  }
+}
+
+/* Custom Scrollbar matching Hybrid Xperience */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #bf56ff transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: #bf56ff;
+  border-radius: 10px;
+  border: 2px solid #000000;
+}
+
+::selection {
+  background: #e5e9eb;
+  color: #000000;
+}
+
+:focus-visible {
+  outline: 2px solid #bf56ff;
+  outline-offset: 2px;
+}
+
+/* Clipped Gradient Typography */
+.clipped {
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.clipped-silver {
+  background-image: linear-gradient(90deg, #828282 1.73%, #ffffff 44.64%, #828282 91.33%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.clipped-violet-blue {
+  background-image: linear-gradient(90deg, #e300c6 0%, #bf56ff 48%, #2400ff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.clipped-active-link {
+  background-image: linear-gradient(22deg, #7e06bd 14.86%, #2400ff 86.15%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* Glass Surfaces */
+.glass-panel {
+  background-color: rgba(222, 222, 222, 0.05);
+  backdrop-filter: blur(50px);
+  -webkit-backdrop-filter: blur(50px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.glass-nav {
+  background-color: rgba(222, 222, 222, 0.05);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.glass-modal {
+  background-color: rgba(18, 18, 22, 0.78);
+  backdrop-filter: blur(70px);
+  -webkit-backdrop-filter: blur(70px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.footer-aura {
+  background-image: radial-gradient(circle farthest-corner at 50% 100%, rgba(84, 32, 252, 0.22), transparent 60%);
+}
+
+.btn-press {
+  transition: transform 140ms var(--ease-out), border-color 240ms var(--ease-out), color 240ms var(--ease-out), background-color 240ms var(--ease-out);
+}
+.btn-press:active {
+  transform: scale(0.97);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.wrap-balance {
+  text-wrap: balance;
+}
+
+/* Subtle horizontal marquee for Studio capabilities */
+@keyframes marqueeScroll {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-marquee {
+  animation: marqueeScroll 28s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee {
+    animation: none;
+  }
+}
+
+/* Hide scrollbars inside horizontal swiper tracks */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
