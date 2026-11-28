@@ -34,7 +34,7 @@ export default function SlideMenu({ open, activeRoute, onClose, onNavigate, onPl
             animate={{ x: 0 }}
             exit={{ x: '105%' }}
             transition={{ duration: 0.42, ease: [0.32, 0.72, 0, 1] }}
-            className="relative z-10 m-2 sm:m-5 flex h-[calc(100svh-1rem)] sm:h-[calc(100svh-2.5rem)] w-full max-w-[34rem] flex-col justify-between overflow-y-auto rounded-[1.875rem] border border-white/10 bg-[#181818] px-7 pb-7 pt-14 shadow-2xl"
+            className="select-none relative z-10 m-2 sm:m-5 flex h-[calc(100svh-1rem)] sm:h-[calc(100svh-2.5rem)] w-full max-w-[34rem] flex-col justify-between overflow-y-auto rounded-[1.875rem] border border-white/10 bg-[#181818] px-7 pb-7 pt-14 shadow-2xl"
             aria-label="Меню сайта"
           >
             <button

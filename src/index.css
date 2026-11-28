@@ -68,8 +68,17 @@ body {
 }
 
 ::selection {
-  background: #e5e9eb;
-  color: #000000;
+  background: rgba(191, 86, 255, 0.28);
+  color: #f9f9f9;
+  -webkit-text-fill-color: #f9f9f9;
+}
+
+button,
+[role="button"],
+nav a,
+header a {
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 :focus-visible {
