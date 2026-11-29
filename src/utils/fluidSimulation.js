@@ -13,28 +13,28 @@ export function initFluidSimulation(host, options = {}) {
     (window.innerWidth < 768 || /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent));
 
   const config = {
-    SIM_RESOLUTION: isMobileViewport ? 64 : 128,
-    DYE_RESOLUTION: isMobileViewport ? 256 : 512,
-    DENSITY_DISSIPATION: isMobileViewport ? 1.1 : 1.35,
-    VELOCITY_DISSIPATION: 0.2,
+    SIM_RESOLUTION: isMobileViewport ? 96 : 128,
+    DYE_RESOLUTION: isMobileViewport ? 384 : 512,
+    DENSITY_DISSIPATION: 1.35,
+    VELOCITY_DISSIPATION: 0.22,
     PRESSURE: 0.08,
-    PRESSURE_ITERATIONS: isMobileViewport ? 14 : 24,
-    CURL: 7,
-    SPLAT_RADIUS: isMobileViewport ? 0.25 : 0.14,
-    SPLAT_FORCE: isMobileViewport ? 1900 : 1600,
-    SHADING: !isMobileViewport,
+    PRESSURE_ITERATIONS: isMobileViewport ? 18 : 24,
+    CURL: 6,
+    SPLAT_RADIUS: isMobileViewport ? 0.18 : 0.14,
+    SPLAT_FORCE: 1600,
+    SHADING: true,
     COLORFUL: true,
     COLOR_UPDATE_SPEED: 10,
     PAUSED: false,
     BACK_COLOR: { r: 0, g: 0, b: 0 },
     TRANSPARENT: false,
     BLOOM: true,
-    BLOOM_ITERATIONS: isMobileViewport ? 4 : 5,
-    BLOOM_RESOLUTION: isMobileViewport ? 48 : 64,
-    BLOOM_INTENSITY: isMobileViewport ? 0.65 : 0.55,
-    BLOOM_THRESHOLD: isMobileViewport ? 0.55 : 0.65,
+    BLOOM_ITERATIONS: 5,
+    BLOOM_RESOLUTION: 64,
+    BLOOM_INTENSITY: 0.55,
+    BLOOM_THRESHOLD: 0.65,
     BLOOM_SOFT_KNEE: 0.6,
-    SUNRAYS: !isMobileViewport,
+    SUNRAYS: true,
     SUNRAYS_RESOLUTION: 64,
     SUNRAYS_WEIGHT: 0.08,
   };
@@ -53,12 +53,11 @@ export function initFluidSimulation(host, options = {}) {
   }
 
   // Saturated localized trail matching (#4f05ff, #f84cff, #ff8ff0, #8fbeff) without flooding dark background
-  const mobileGainBoost = isMobileViewport ? 1.3 : 1.0;
   const TRAIL_PALETTE = [
-    { hex: '#4f05ff', gain: 0.23 * mobileGainBoost },
-    { hex: '#f51cff', gain: 0.19 * mobileGainBoost },
-    { hex: '#ff38e6', gain: 0.17 * mobileGainBoost },
-    { hex: '#2e88ff', gain: 0.20 * mobileGainBoost },
+    { hex: '#4f05ff', gain: 0.23 },
+    { hex: '#f51cff', gain: 0.19 },
+    { hex: '#ff38e6', gain: 0.17 },
+    { hex: '#2e88ff', gain: 0.20 },
   ];
   let paletteIndex = 0;
 
@@ -1050,7 +1049,7 @@ function startWebGLFluid(webglSetup, host, config, pointers, splatStack, TRAIL_P
   let lastTouchTime = 0;
 
   const onMouseMove = (e) => {
-    if (e.pointerType === 'touch' || Date.now() - lastTouchTime < 400) return;
+    if (Date.now() - lastTouchTime < 400) return;
     const pointer = pointers[0];
     const posX = scaleByPixelRatio(e.clientX);
     const posY = scaleByPixelRatio(e.clientY);
@@ -1065,14 +1064,13 @@ function startWebGLFluid(webglSetup, host, config, pointers, splatStack, TRAIL_P
   };
 
   const onMouseDown = (e) => {
-    if (e.pointerType === 'touch' || Date.now() - lastTouchTime < 400) return;
+    if (Date.now() - lastTouchTime < 400) return;
     const pointer = pointers[0];
     pointer.texcoordX = scaleByPixelRatio(e.clientX) / canvas.width;
     pointer.texcoordY = 1.0 - scaleByPixelRatio(e.clientY) / canvas.height;
     pointer.prevTexcoordX = pointer.texcoordX;
     pointer.prevTexcoordY = pointer.texcoordY;
     pointer.color = globalColor;
-    triggerTapBurst(pointer.texcoordX, pointer.texcoordY, globalColor);
   };
 
   const onTouchStart = (e) => {
@@ -1124,8 +1122,6 @@ function startWebGLFluid(webglSetup, host, config, pointers, splatStack, TRAIL_P
   window.addEventListener('mousedown', onMouseDown, { passive: true });
   window.addEventListener('touchstart', onTouchStart, { passive: true });
   window.addEventListener('touchmove', onTouchMove, { passive: true });
-  window.addEventListener('pointerdown', onMouseDown, { passive: true });
-  window.addEventListener('pointermove', onMouseMove, { passive: true });
 
   const colorInterval = setInterval(() => {
     globalColor = generateColor();
@@ -1167,8 +1163,6 @@ function startWebGLFluid(webglSetup, host, config, pointers, splatStack, TRAIL_P
     window.removeEventListener('mousedown', onMouseDown);
     window.removeEventListener('touchstart', onTouchStart);
     window.removeEventListener('touchmove', onTouchMove);
-    window.removeEventListener('pointerdown', onMouseDown);
-    window.removeEventListener('pointermove', onMouseMove);
   };
 }
 
