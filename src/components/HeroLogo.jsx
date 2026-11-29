@@ -55,24 +55,26 @@ export default function HeroLogo() {
     const curCore = [...CONTRAST_PAIRS[0].core];
     const curMid = [...CONTRAST_PAIRS[0].mid];
 
-    const onPointerMove = (e) => {
+    let touchFadeTimer = null;
+
+    const pushPoint = (clientX, clientY) => {
       const el = wrapRef.current;
       if (!el) return;
       const rect = el.getBoundingClientRect();
       const pad = 180;
       const inZone =
-        e.clientX >= rect.left - pad &&
-        e.clientX <= rect.right + pad &&
-        e.clientY >= rect.top - pad &&
-        e.clientY <= rect.bottom + pad;
+        clientX >= rect.left - pad &&
+        clientX <= rect.right + pad &&
+        clientY >= rect.top - pad &&
+        clientY <= rect.bottom + pad;
 
       const xPct = Math.max(
         -25,
-        Math.min(125, ((e.clientX - rect.left) / Math.max(rect.width, 1)) * 100)
+        Math.min(125, ((clientX - rect.left) / Math.max(rect.width, 1)) * 100)
       );
       const yPct = Math.max(
         -25,
-        Math.min(125, ((e.clientY - rect.top) / Math.max(rect.height, 1)) * 100)
+        Math.min(125, ((clientY - rect.top) / Math.max(rect.height, 1)) * 100)
       );
 
       trailQueueRef.current.push({
@@ -83,6 +85,44 @@ export default function HeroLogo() {
       });
       if (trailQueueRef.current.length > 120) {
         trailQueueRef.current.shift();
+      }
+    };
+
+    const onPointerMove = (e) => {
+      pushPoint(e.clientX, e.clientY);
+    };
+
+    const onTouch = (e) => {
+      if (touchFadeTimer) {
+        clearTimeout(touchFadeTimer);
+        touchFadeTimer = null;
+      }
+      const t = e.touches?.[0] || e.changedTouches?.[0];
+      if (t) pushPoint(t.clientX, t.clientY);
+    };
+
+    const onTouchEnd = (e) => {
+      const t = e.changedTouches?.[0];
+      const el = wrapRef.current;
+      if (t && el) {
+        const rect = el.getBoundingClientRect();
+        const xPct = Math.max(
+          -25,
+          Math.min(125, ((t.clientX - rect.left) / Math.max(rect.width, 1)) * 100)
+        );
+        const yPct = Math.max(
+          -25,
+          Math.min(125, ((t.clientY - rect.top) / Math.max(rect.height, 1)) * 100)
+        );
+        if (touchFadeTimer) clearTimeout(touchFadeTimer);
+        touchFadeTimer = setTimeout(() => {
+          trailQueueRef.current.push({
+            t: performance.now(),
+            x: xPct,
+            y: yPct,
+            active: false,
+          });
+        }, 900);
       }
     };
 
@@ -132,7 +172,7 @@ export default function HeroLogo() {
 
         layer.style.opacity = curSpot.opacity.toFixed(3);
         if (curSpot.opacity > 0.01) {
-          layer.style.backgroundImage = `radial-gradient(240px circle at ${curSpot.x.toFixed(
+          layer.style.backgroundImage = `radial-gradient(min(240px, 28vw) circle at ${curSpot.x.toFixed(
             2
           )}% ${curSpot.y.toFixed(
             2
@@ -144,10 +184,17 @@ export default function HeroLogo() {
     };
 
     window.addEventListener('mousemove', onPointerMove, { passive: true });
+    window.addEventListener('touchstart', onTouch, { passive: true });
+    window.addEventListener('touchmove', onTouch, { passive: true });
+    window.addEventListener('touchend', onTouchEnd, { passive: true });
     rafId = requestAnimationFrame(tick);
 
     return () => {
       window.removeEventListener('mousemove', onPointerMove);
+      window.removeEventListener('touchstart', onTouch);
+      window.removeEventListener('touchmove', onTouch);
+      window.removeEventListener('touchend', onTouchEnd);
+      if (touchFadeTimer) clearTimeout(touchFadeTimer);
       cancelAnimationFrame(rafId);
     };
   }, []);

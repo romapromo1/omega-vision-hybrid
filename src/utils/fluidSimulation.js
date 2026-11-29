@@ -93,6 +93,7 @@ export function initFluidSimulation(canvas) {
   let supportLinearFiltering;
   if (isWebGL2) {
     gl.getExtension('EXT_color_buffer_float');
+    gl.getExtension('EXT_color_buffer_half_float');
     supportLinearFiltering = gl.getExtension('OES_texture_float_linear');
   } else {
     halfFloat = gl.getExtension('OES_texture_half_float');
@@ -982,6 +983,17 @@ export function initFluidSimulation(canvas) {
     return aspectRatio > 1 ? delta / aspectRatio : delta;
   }
 
+  function triggerTapBurst(tx, ty, color) {
+    // Emit a soft 4-vector radial swirl right at the tap/click location
+    const angles = [0, 1.57, 3.14, 4.71];
+    const baseAngle = Math.random() * Math.PI * 2;
+    for (let i = 0; i < angles.length; i++) {
+      const a = baseAngle + angles[i];
+      const force = 360;
+      splat(tx, ty, Math.cos(a) * force, Math.sin(a) * force, color);
+    }
+  }
+
   const onMouseMove = (e) => {
     const pointer = pointers[0];
     const posX = scaleByPixelRatio(e.clientX);
@@ -1003,16 +1015,55 @@ export function initFluidSimulation(canvas) {
     pointer.prevTexcoordX = pointer.texcoordX;
     pointer.prevTexcoordY = pointer.texcoordY;
     pointer.color = globalColor;
+    triggerTapBurst(pointer.texcoordX, pointer.texcoordY, globalColor);
+  };
+
+  const onTouchStart = (e) => {
+    const touches = e.touches || e.changedTouches;
+    if (!touches || !touches.length) return;
+    while (touches.length > pointers.length) {
+      pointers.push(new PointerPrototype());
+    }
+    for (let i = 0; i < touches.length; i++) {
+      const t = touches[i];
+      const pointer = pointers[i];
+      pointer.id = t.identifier;
+      pointer.down = true;
+      pointer.moved = false;
+      pointer.texcoordX = scaleByPixelRatio(t.clientX) / canvas.width;
+      pointer.texcoordY = 1.0 - scaleByPixelRatio(t.clientY) / canvas.height;
+      pointer.prevTexcoordX = pointer.texcoordX;
+      pointer.prevTexcoordY = pointer.texcoordY;
+      pointer.color = globalColor;
+      triggerTapBurst(pointer.texcoordX, pointer.texcoordY, globalColor);
+    }
   };
 
   const onTouchMove = (e) => {
-    const t = e.targetTouches?.[0];
-    if (!t) return;
-    onMouseMove({ clientX: t.clientX, clientY: t.clientY });
+    const touches = e.touches || e.targetTouches;
+    if (!touches || !touches.length) return;
+    while (touches.length > pointers.length) {
+      pointers.push(new PointerPrototype());
+    }
+    for (let i = 0; i < touches.length; i++) {
+      const t = touches[i];
+      const pointer = pointers[i];
+      const posX = scaleByPixelRatio(t.clientX);
+      const posY = scaleByPixelRatio(t.clientY);
+      pointer.prevTexcoordX = pointer.texcoordX;
+      pointer.prevTexcoordY = pointer.texcoordY;
+      pointer.texcoordX = posX / canvas.width;
+      pointer.texcoordY = 1.0 - posY / canvas.height;
+      pointer.deltaX = correctDeltaX(pointer.texcoordX - pointer.prevTexcoordX);
+      pointer.deltaY = correctDeltaY(pointer.texcoordY - pointer.prevTexcoordY);
+      pointer.moved = Math.abs(pointer.deltaX) > 0 || Math.abs(pointer.deltaY) > 0;
+      pointer.color = globalColor;
+    }
   };
 
   window.addEventListener('mousemove', onMouseMove, { passive: true });
   window.addEventListener('mousedown', onMouseDown, { passive: true });
+  window.addEventListener('touchstart', onTouchStart, { passive: true });
   window.addEventListener('touchmove', onTouchMove, { passive: true });
 
   const colorInterval = setInterval(() => {
@@ -1053,6 +1104,7 @@ export function initFluidSimulation(canvas) {
     clearInterval(colorInterval);
     window.removeEventListener('mousemove', onMouseMove);
     window.removeEventListener('mousedown', onMouseDown);
+    window.removeEventListener('touchstart', onTouchStart);
     window.removeEventListener('touchmove', onTouchMove);
   };
 }
