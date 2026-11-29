@@ -1,12 +1,11 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { MapPin, X, Building2 } from 'lucide-react';
+import { MapPin, X } from 'lucide-react';
 import MediaSlot from '../components/MediaSlot';
 import BriefSection from '../components/BriefSection';
 import {
   MAGNIT_CITIES,
-  MALL_PROJECTS,
   PADEL_CLUBS,
   PADEL_METRICS,
 } from '../data/omegaHybridData';
@@ -26,7 +25,7 @@ export default function IndoorPage({ onNavigate, onPlayReel }) {
           Indoor-эфир <span className="clipped-violet-blue">в точках трафика</span>
         </h1>
         <p className="mt-5 max-w-2xl text-base sm:text-lg leading-relaxed text-[#F9F9F9]/80">
-          Выделенное рекламное крыло Omega Vision: действующая сеть 86″ 4K экранов в премиальных падел-клубах Москвы, пилот в гипермаркете «Магнит» (СПб) и спецпроекты в крупнейших ТЦ.
+          Выделенное рекламное крыло Omega Vision: действующая сеть 86″ 4K экранов в премиальных падел-клубах Москвы и пилот в гипермаркете «Магнит» (СПб).
         </p>
       </section>
 
@@ -179,49 +178,6 @@ export default function IndoorPage({ onNavigate, onPlayReel }) {
               )}
             </div>
           </div>
-        </div>
-      </section>
-
-      {/* BLOCK 3: MOSCOW MALL SPECIAL PROJECTS */}
-      <section className="mx-auto max-w-[90rem] px-5 md:px-10 py-12">
-        <div className="pb-6">
-          <div className="font-mono text-xs uppercase tracking-[0.18em] text-[#828282]">
-            ТОРГОВЫЕ ЦЕНТРЫ МОСКВЫ
-          </div>
-          <h2 className="mt-2 font-display text-2xl sm:text-4xl font-bold uppercase text-white">
-            Спецпроекты в ТЦ
-          </h2>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {MALL_PROJECTS.map((mall) => (
-            <div key={mall.name} className="glass-panel rounded-2xl p-4">
-              <MediaSlot
-                image={mall.image}
-                alt={mall.name}
-                badge="ТЦ СПЕЦПРОЕКТ"
-                duration="0:35"
-                aspectClass="aspect-[4/3]"
-                compact
-                onPlay={() =>
-                  onPlayReel({
-                    title: `${mall.name} — ${mall.role}`,
-                    subtitle: mall.metric,
-                    image: mall.image,
-                    duration: '0:35',
-                  })
-                }
-              />
-              <div className="mt-3.5">
-                <div className="flex items-center gap-2 text-white font-display text-sm font-bold uppercase">
-                  <Building2 className="h-3.5 w-3.5 text-[#BF56FF]" />
-                  {mall.name}
-                </div>
-                <div className="mt-1 text-xs font-medium text-[#BF56FF]">{mall.role}</div>
-                <p className="mt-1 text-xs text-[#828282]">{mall.metric}</p>
-              </div>
-            </div>
-          ))}
         </div>
       </section>
 

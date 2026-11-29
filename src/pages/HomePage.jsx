@@ -75,6 +75,7 @@ function TiltPortalCard({ card, onNavigate, onPlayReel }) {
           onNavigate(card.route);
         }
       }}
+      data-no-fluid
       className="group relative flex h-full min-h-[30rem] lg:min-h-[38rem] flex-col justify-between overflow-hidden rounded-[1.25rem] border border-white/10 bg-[#111114]/90 p-6 sm:p-7 transition-all duration-300 ease-out hover:border-white/30"
     >
       {/* Background Video-Reel Poster revealed vividly on hover (exact Hybrid card behavior) */}
@@ -94,7 +95,7 @@ function TiltPortalCard({ card, onNavigate, onPlayReel }) {
 
       {/* Top Row: Clipped Silver Kicker + Play Reel Trigger */}
       <div className="relative z-10 flex items-start justify-between gap-3">
-        <div className="clipped-silver font-display text-lg sm:text-xl font-light uppercase leading-snug max-w-[14ch]">
+        <div className="clipped-silver font-display text-lg sm:text-xl font-bold uppercase leading-snug max-w-[14ch]">
           {card.kicker}
         </div>
 
@@ -586,7 +587,7 @@ export default function HomePage({ onNavigate, onPlayReel, onSelectCase }) {
                 </span>
               ))}
             </h2>
-            <p className="font-display text-2xl sm:text-4xl md:text-5xl font-light uppercase leading-[1.15] text-white/55 mt-1">
+            <p className="font-display text-2xl sm:text-4xl md:text-5xl font-semibold uppercase leading-[1.15] text-white/60 mt-1">
               и технологиями будущего
             </p>
           </div>

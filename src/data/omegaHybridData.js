@@ -29,7 +29,7 @@ export const PORTAL_PILLARS = [
     route: 'studio',
     prefix: 'O',
     name: 'Studio',
-    kicker: '3D & MOTION ПРОДАКШН',
+    kicker: '3D, MOTION И РАЗРАБОТКА',
     tags: ['3D-конфигураторы', '4K 9:16 Motion', 'Телепортация 2,2 м'],
     summary: 'Объёмные 3D-скульптуры, конфигураторы BMW / Adidas и вертикальные ролики под глубину световой камеры.',
     image: './media/visionbox-auto-configurator.jpg',
@@ -44,7 +44,7 @@ export const PORTAL_PILLARS = [
     prefix: 'O',
     name: 'Indoor',
     kicker: 'СЕТИ & РИТЕЙЛ ЭФИР',
-    tags: ['10 падел-клубов', 'Магнит СПб', 'Спецпроекты ТЦ'],
+    tags: ['10 падел-клубов', '89 кортов', 'Магнит СПб'],
     summary: 'Собственная сеть VisionBox в падел-клубах Москвы (165 тыс./мес) и пилот в гипермаркете «Магнит» в СПб.',
     image: './media/padel-lunda-wide.jpg',
     reelLabel: 'REEL · INDOOR СЕТЬ',
@@ -110,7 +110,7 @@ export const WORKS_COLLECTION = [
     category: 'AI & Консультанты',
     metric: 'Сотни / день',
     metricLabel: 'живых диалогов с AI',
-    format: 'Нейроконсультант «Лия» в атриуме',
+    format: '3D-нейроконсультант в атриуме',
     short: 'Полноростовой 3D нейроконсультант консультировал посетителей ТЦ и растил продажи в корнерах.',
     challenge: 'Оживить навигацию и промо в проходной зоне ТЦ без постоянного штата промоутеров.',
     solution: 'Развернули 3D AI-аватара на базе Unreal Engine + LLM + массива из 8 микрофонов с выдачей акций по QR.',
@@ -311,7 +311,7 @@ export const VISIONBOX_SENSORS = [
     id: 'mic',
     title: 'Массив 8 микрофонов',
     short: 'Чистый захват голоса даже на шумной выставке.',
-    detail: 'Направленное шумоподавление для живых диалогов с AI-аватаром «Лия» и игры Vocal Fly.',
+    detail: 'Направленное шумоподавление для живых диалогов с 3D-нейроконсультантом и игры Vocal Fly.',
   },
   {
     id: 'audio',
@@ -338,7 +338,7 @@ export const ABOUT_SERVICES = [
     num: '01',
     title: 'Аренда VisionBox 86″ 4K под ключ',
     short: 'Доставка, монтаж за 1–2 ч, настройка, декларация и инженер на площадке.',
-    detail: 'От 90 000–100 000 ₽/сут; от 3 суток −20% (72 000 ₽/сут); от 5 суток −30% (63 000 ₽/сут). Работает от обычной розетки 220 В.',
+    detail: '90 000 ₽/сут; от 3 суток −20% (72 000 ₽/сут); от 5 суток −30% (63 000 ₽/сут); на 7 суток −40% (54 000 ₽/сут); от 10 суток — спецусловия со скидкой от 50% и выше.',
   },
   {
     num: '02',
@@ -360,9 +360,9 @@ export const ABOUT_SERVICES = [
   },
   {
     num: '05',
-    title: 'Нейроконсультант «Лия» & Indoor-сеть',
-    short: 'Голосовой 3D AI-аватар 24/7 + размещение в 10 падел-клубах и «Магните».',
-    detail: 'Полноростовой 3D-консультант на базе знаний бренда (от 10 дней, от 150 000 ₽), а также эфир на собственной indoor-сети.',
+    title: 'Нейроконсультант & Indoor-сеть',
+    short: 'Голосовой 3D-нейроконсультант, обученный на ваших данных, + сеть в падел-клубах и «Магните».',
+    detail: 'Полноростовой голосовой 3D-нейроконсультант (от 10 дней, от 150 000 ₽), а также эфир на собственной indoor-сети.',
   },
 ];
 
@@ -417,18 +417,11 @@ export const CALC_CITIES = [
 ];
 
 export const CALC_VENUES = [
-  { id: 'expo', label: 'Выставка', desc: 'Остановить поток с 25 м и собрать 150–200+ тёплых лидов в CRM.', recPkg: 'standard', recDays: 3 },
-  { id: 'forum', label: 'Форум или конференция', desc: 'Голографический спикер 2,2 м, шоу-стоппер или сбор контактов.', recPkg: 'standard', recDays: 2 },
-  { id: 'btl', label: 'Бренд-зона и BTL / ТЦ', desc: 'AI-фотокиоск, Telegram-стикеры, розыгрыш и вирусный UGC.', recPkg: 'start', recDays: 3 },
-  { id: 'showroom', label: 'Шоурум, авто, девелопмент', desc: '3D-конфигуратор 1:1 или AI-консультант «Лия» на площадке.', recPkg: 'premium', recDays: 5 },
-  { id: 'indoor', label: 'Indoor-сеть (Падел / Магнит)', desc: 'Эфир на 10 падел-клубах Москвы или пилот в «Магните» СПб.', recPkg: 'start', recDays: 5 },
-];
-
-export const CALC_PACKAGES = [
-  { id: 'rent', name: 'Минимум · Аренда', sub: 'VisionBox 86″ 4K под ваш готовый контент', prodCost: 0, from: 100000, lead: '1 день', items: ['VisionBox 86″ 4K + RTX 5090', 'Монтаж и настройка 1–2 ч', 'Техподдержка и декларация'] },
-  { id: 'start', name: 'Старт · 3D & Motion', sub: 'Оборудование + брендированный 3D-ролик 9:16', prodCost: 50000, from: 140000, lead: '2–5 дней', items: ['Аренда VisionBox 86″ под ключ', 'Вертикальный 4K 3D-ролик с объёмом', 'Брендирование и QR-мост'] },
-  { id: 'standard', name: 'Стандарт · Интерактив', sub: 'Оборудование + AI-фото, игра или розыгрыш', prodCost: 160000, from: 300000, lead: '5–7 дней', items: ['Аренда VisionBox 86″ под ключ', 'Интерактивный сценарий (AI / Игра / QR)', 'Сбор лидов в CRM / Telegram'] },
-  { id: 'premium', name: 'Премиум · Кастом / AI', sub: 'Оборудование + нейроконсультант «Лия» или 3D-конфигуратор', prodCost: 320000, from: 500000, lead: 'от 10 дней', items: ['Аренда VisionBox 86″ под ключ', '3D-конфигуратор 1:1 или AI-аватар «Лия»', 'Выделенный продюсер и аналитика'] },
+  { id: 'expo', label: 'Выставка', desc: 'Остановить поток с 25 м и собрать 150–200+ тёплых лидов в CRM.', recDays: 3 },
+  { id: 'forum', label: 'Форум или конференция', desc: 'Голографический спикер 2,2 м, шоу-стоппер или сбор контактов.', recDays: 2 },
+  { id: 'btl', label: 'Бренд-зона и BTL / ТЦ', desc: 'AI-фотокиоск, Telegram-стикеры, розыгрыш и вирусный UGC.', recDays: 3 },
+  { id: 'showroom', label: 'Шоурум, авто, девелопмент, ритейл, офисы продаж', desc: '3D-конфигуратор 1:1 или голосовой 3D-нейроконсультант, обученный на ваших данных.', recDays: 5 },
+  { id: 'indoor', label: 'Indoor-сеть (Падел / Магнит)', desc: 'Эфир на 10 падел-клубах Москвы или пилот в «Магните» СПб.', recDays: 5 },
 ];
 
 export const CALC_ADDONS = [
@@ -436,13 +429,15 @@ export const CALC_ADDONS = [
   { id: 'games', label: 'Игры, гироскоп-лабиринт, Vocal Fly', summary: 'Управление смартфоном, телом или голосом', price: 100000, days: 'от 5 дней' },
   { id: 'giveaway', label: 'Колесо Фортуны / Gacha / Сейф + QR', summary: 'Моментальный розыгрыш и выгрузка лидов в CRM', price: 70000, days: 'от 3 дней' },
   { id: 'motion', label: '3D-ролик / голографическая скульптура 4K', summary: 'Объёмный 3D-объект с тенями внутри камеры', price: 80000, days: 'от 5 дней' },
-  { id: 'lia', label: 'Нейроконсультант (проект «Лия»)', summary: 'Голосовой 3D AI-аватар 24/7 со знанием каталога', price: 150000, days: 'от 10 дней' },
+  { id: 'lia', label: 'Нейроконсультант', summary: 'Голосовой 3D-нейроконсультант, обученный на ваших данных', price: 150000, days: 'от 10 дней' },
 ];
 
 export function getDailyRate(days) {
-  if (days >= 5) return { rate: 63000, discount: 30 };
-  if (days >= 3) return { rate: 72000, discount: 20 };
-  return { rate: 90000, discount: 0 };
+  if (days >= 10) return { rate: null, discount: 50, specialTerms: true };
+  if (days >= 7) return { rate: 54000, discount: 40, specialTerms: false };
+  if (days >= 5) return { rate: 63000, discount: 30, specialTerms: false };
+  if (days >= 3) return { rate: 72000, discount: 20, specialTerms: false };
+  return { rate: 90000, discount: 0, specialTerms: false };
 }
 
 export function formatRub(num) {

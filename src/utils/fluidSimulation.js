@@ -1048,15 +1048,36 @@ function startWebGLFluid(webglSetup, host, config, pointers, splatStack, TRAIL_P
 
   let lastTouchTime = 0;
 
+  const GLASS_SELECTOR = '.glass-panel, .glass-modal, [data-no-fluid]';
+  const isOverGlassCard = (clientX, clientY, target) => {
+    if (target && typeof target.closest === 'function' && target.closest(GLASS_SELECTOR)) {
+      return true;
+    }
+    const el = document.elementFromPoint(clientX, clientY);
+    return Boolean(el && typeof el.closest === 'function' && el.closest(GLASS_SELECTOR));
+  };
+
   const onMouseMove = (e) => {
     if (Date.now() - lastTouchTime < 400) return;
     const pointer = pointers[0];
     const posX = scaleByPixelRatio(e.clientX);
     const posY = scaleByPixelRatio(e.clientY);
+    const nextX = posX / canvas.width;
+    const nextY = 1.0 - posY / canvas.height;
+    if (isOverGlassCard(e.clientX, e.clientY, e.target)) {
+      pointer.texcoordX = nextX;
+      pointer.texcoordY = nextY;
+      pointer.prevTexcoordX = nextX;
+      pointer.prevTexcoordY = nextY;
+      pointer.deltaX = 0;
+      pointer.deltaY = 0;
+      pointer.moved = false;
+      return;
+    }
     pointer.prevTexcoordX = pointer.texcoordX;
     pointer.prevTexcoordY = pointer.texcoordY;
-    pointer.texcoordX = posX / canvas.width;
-    pointer.texcoordY = 1.0 - posY / canvas.height;
+    pointer.texcoordX = nextX;
+    pointer.texcoordY = nextY;
     pointer.deltaX = correctDeltaX(pointer.texcoordX - pointer.prevTexcoordX);
     pointer.deltaY = correctDeltaY(pointer.texcoordY - pointer.prevTexcoordY);
     pointer.moved = Math.abs(pointer.deltaX) > 0 || Math.abs(pointer.deltaY) > 0;
@@ -1091,7 +1112,9 @@ function startWebGLFluid(webglSetup, host, config, pointers, splatStack, TRAIL_P
       pointer.prevTexcoordX = pointer.texcoordX;
       pointer.prevTexcoordY = pointer.texcoordY;
       pointer.color = globalColor;
-      triggerTapBurst(pointer.texcoordX, pointer.texcoordY, globalColor);
+      if (!isOverGlassCard(t.clientX, t.clientY, e.target)) {
+        triggerTapBurst(pointer.texcoordX, pointer.texcoordY, globalColor);
+      }
     }
   };
 
@@ -1107,10 +1130,22 @@ function startWebGLFluid(webglSetup, host, config, pointers, splatStack, TRAIL_P
       const pointer = pointers[i];
       const posX = scaleByPixelRatio(t.clientX);
       const posY = scaleByPixelRatio(t.clientY);
+      const nextX = posX / canvas.width;
+      const nextY = 1.0 - posY / canvas.height;
+      if (isOverGlassCard(t.clientX, t.clientY, e.target)) {
+        pointer.texcoordX = nextX;
+        pointer.texcoordY = nextY;
+        pointer.prevTexcoordX = nextX;
+        pointer.prevTexcoordY = nextY;
+        pointer.deltaX = 0;
+        pointer.deltaY = 0;
+        pointer.moved = false;
+        continue;
+      }
       pointer.prevTexcoordX = pointer.texcoordX;
       pointer.prevTexcoordY = pointer.texcoordY;
-      pointer.texcoordX = posX / canvas.width;
-      pointer.texcoordY = 1.0 - posY / canvas.height;
+      pointer.texcoordX = nextX;
+      pointer.texcoordY = nextY;
       pointer.deltaX = correctDeltaX(pointer.texcoordX - pointer.prevTexcoordX);
       pointer.deltaY = correctDeltaY(pointer.texcoordY - pointer.prevTexcoordY);
       pointer.moved = Math.abs(pointer.deltaX) > 0 || Math.abs(pointer.deltaY) > 0;
@@ -1192,10 +1227,15 @@ function start2DFallback(host, palette, generateColor) {
     if (orbs.length > 36) orbs.shift();
   };
 
-  const onMove = (e) => spawn(e.clientX, e.clientY, 85);
+  const onMove = (e) => {
+    if (e.target?.closest?.('.glass-panel, .glass-modal, [data-no-fluid]')) return;
+    spawn(e.clientX, e.clientY, 85);
+  };
   const onTouch = (e) => {
     const t = e.touches?.[0] || e.changedTouches?.[0];
-    if (t) spawn(t.clientX, t.clientY, 105);
+    if (!t) return;
+    if (document.elementFromPoint(t.clientX, t.clientY)?.closest('.glass-panel, .glass-modal, [data-no-fluid]')) return;
+    spawn(t.clientX, t.clientY, 105);
   };
 
   const colorTimer = setInterval(() => {

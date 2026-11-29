@@ -8,11 +8,11 @@ import OmegaDoorwaySVG from './OmegaDoorwaySVG';
 const MENU_ITEMS = [
   { id: 'home', label: 'Главная' },
   { id: 'about', label: 'О студии' },
+  { id: 'installations', label: 'VisionBox' },
   { id: 'works', label: 'Проекты' },
-  { id: 'installations', label: 'Инсталляции' },
-  { id: 'studio', label: '3D Студия' },
+  { id: 'studio', label: '3D, Motion и разработка' },
   { id: 'indoor', label: 'Индор-сеть' },
-  { id: 'brief', label: 'Бриф и смета' },
+  { id: 'brief', label: 'Расчёт' },
 ];
 
 export default function SlideMenu({ open, activeRoute, onClose, onNavigate, onPlayReel }) {

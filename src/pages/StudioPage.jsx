@@ -21,9 +21,9 @@ const STUDIO_TRACKS = [
   },
   {
     num: '03',
-    title: 'Нейроконсультант «Лия» (UE5 + LLM)',
+    title: 'Нейроконсультант (UE5 + LLM)',
     timing: 'от 10 дней · от 150 000 ₽',
-    desc: 'Гиперреалистичный 3D-аватар в полный рост с синхронизацией губ и базой знаний бренда. Отвечает голосом 24/7 и доводит до QR-сделки.',
+    desc: 'Голосовой 3D-нейроконсультант, обученный на ваших данных: отвечает голосом 24/7 и доводит до QR-сделки.',
     image: './media/event-ai-ambassador.jpg',
     duration: '0:56',
   },
@@ -54,7 +54,7 @@ export default function StudioPage({ onNavigate, onPlayReel }) {
       {/* Hero */}
       <section className="mx-auto max-w-[90rem] px-5 md:px-10 py-10 md:py-16">
         <div className="font-mono text-xs uppercase tracking-[0.2em] text-[#BF56FF]">
-          O STUDIO · 3D & MOTION ПРОДАКШН
+          O STUDIO · 3D, MOTION И РАЗРАБОТКА
         </div>
         <h1 className="mt-3 font-display text-4xl sm:text-6xl md:text-7xl font-black uppercase leading-[0.96] text-white wrap-balance">
           Контент, который <span className="clipped-violet-blue">парит в объёме</span>

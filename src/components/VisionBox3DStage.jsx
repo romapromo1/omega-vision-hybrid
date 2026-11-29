@@ -1,6 +1,6 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
-import { Environment, Lightformer, OrbitControls } from '@react-three/drei';
+import { ContactShadows, Environment, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
@@ -15,12 +15,10 @@ export class WebGLErrorBoundary extends React.Component {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="flex h-full w-full flex-col items-center justify-center rounded-2xl border border-white/15 bg-[#0D0D12] p-6 text-center">
-          <img
-            src={this.props.fallbackImage || './media/visionbox-black-monolith.jpg'}
-            alt="VisionBox 86 4K"
-            className="h-56 w-auto rounded-lg object-contain opacity-90"
-          />
+        <div className="flex h-full w-full flex-col items-center justify-center p-6 text-center">
+          <div className="h-44 w-28 rounded-xl border-4 border-white/80 bg-white flex items-center justify-center">
+            <div className="h-14 w-14 rounded-full bg-gradient-to-tr from-[#2400FF] via-[#BF56FF] to-[#E300C6]" />
+          </div>
           <span className="mt-4 font-mono text-xs uppercase tracking-[0.16em] text-[#828282]">
             VISIONBOX 86″ 4K · 2,20 × 1,31 × 0,60 М
           </span>
@@ -52,78 +50,261 @@ function loadVisionBoxGLB() {
   return cachedGltfPromise;
 }
 
-function useSafeTexture(url) {
-  const [texture, setTexture] = useState(null);
-  useEffect(() => {
-    if (!url) return undefined;
-    let active = true;
-    const loader = new THREE.TextureLoader();
-    loader.load(
-      url,
-      (loaded) => {
-        if (!active) {
-          loaded.dispose();
-          return;
-        }
-        loaded.colorSpace = THREE.SRGBColorSpace;
-        loaded.minFilter = THREE.LinearFilter;
-        loaded.magFilter = THREE.LinearFilter;
-        loaded.generateMipmaps = false;
-        loaded.needsUpdate = true;
-        setTexture((prev) => {
-          if (prev) prev.dispose();
-          return loaded;
-        });
-      },
-      undefined,
-      () => {
-        if (active) setTexture(null);
-      }
-    );
-    return () => {
-      active = false;
-    };
-  }, [url]);
-  return texture;
-}
-
 const FINISH_PRESETS = {
   obsidian: {
     label: 'Обсидиан Мат',
-    housing: { color: '#141519', metalness: 0.42, roughness: 0.26 },
-    chamber: { color: '#0A0B10', metalness: 0.14, roughness: 0.5 },
-    seal: { color: '#060708', metalness: 0.1, roughness: 0.4 },
-    nickel: { color: '#BF56FF', metalness: 0.85, roughness: 0.22 },
+    housing: {
+      color: '#1E212B',
+      metalness: 0.56,
+      roughness: 0.3,
+      clearcoat: 0.48,
+      clearcoatRoughness: 0.24,
+      envMapIntensity: 2.0,
+    },
+    grilleColor: '#171921',
+    seal: { color: '#0C0D12', metalness: 0.1, roughness: 0.55, envMapIntensity: 0.5 },
+    nickel: { color: '#D6DCE6', metalness: 0.92, roughness: 0.18, envMapIntensity: 2.1 },
   },
   titanium: {
     label: 'Титан',
-    housing: { color: '#8B9098', metalness: 0.82, roughness: 0.24 },
-    chamber: { color: '#1A1D22', metalness: 0.25, roughness: 0.45 },
-    seal: { color: '#111215', metalness: 0.1, roughness: 0.38 },
-    nickel: { color: '#D0D7E0', metalness: 0.92, roughness: 0.18 },
+    housing: {
+      color: '#8D94A0',
+      metalness: 0.85,
+      roughness: 0.25,
+      clearcoat: 0.38,
+      clearcoatRoughness: 0.22,
+      envMapIntensity: 2.0,
+    },
+    grilleColor: '#565C68',
+    seal: { color: '#14161A', metalness: 0.12, roughness: 0.5, envMapIntensity: 0.5 },
+    nickel: { color: '#E2E8F0', metalness: 0.92, roughness: 0.16, envMapIntensity: 2.2 },
   },
   chrome: {
     label: 'Хром',
-    housing: { color: '#D8DDE4', metalness: 0.95, roughness: 0.08 },
-    chamber: { color: '#F5F7FA', metalness: 0.1, roughness: 0.35 },
-    seal: { color: '#121316', metalness: 0.15, roughness: 0.35 },
-    nickel: { color: '#FFFFFF', metalness: 0.98, roughness: 0.1 },
+    housing: {
+      color: '#DFE5EE',
+      metalness: 0.96,
+      roughness: 0.11,
+      clearcoat: 0.85,
+      clearcoatRoughness: 0.1,
+      envMapIntensity: 2.1,
+    },
+    grilleColor: '#7C8492',
+    seal: { color: '#141518', metalness: 0.15, roughness: 0.45, envMapIntensity: 0.6 },
+    nickel: { color: '#FFFFFF', metalness: 0.98, roughness: 0.1, envMapIntensity: 2.3 },
   },
   porcelain: {
     label: 'Белый сатин',
-    housing: { color: '#EAE7E0', metalness: 0.12, roughness: 0.3 },
-    chamber: { color: '#F4F6FA', metalness: 0.04, roughness: 0.42 },
-    seal: { color: '#141619', metalness: 0.05, roughness: 0.42 },
-    nickel: { color: '#8C959E', metalness: 0.88, roughness: 0.24 },
+    housing: {
+      color: '#EAE7DF',
+      metalness: 0.14,
+      roughness: 0.28,
+      clearcoat: 0.6,
+      clearcoatRoughness: 0.22,
+      envMapIntensity: 1.65,
+    },
+    grilleColor: '#8D929C',
+    seal: { color: '#181A1F', metalness: 0.08, roughness: 0.52, envMapIntensity: 0.5 },
+    nickel: { color: '#9BA3AE', metalness: 0.88, roughness: 0.22, envMapIntensity: 2.0 },
   },
 };
 
-function VisionBoxModel({ finish = 'obsidian', screenPhoto = './media/projects/visionbox-showroom-hero.jpg' }) {
+const OBJECT_PRESETS = [
+  { id: 'sculpture', label: 'Скульптура 3D' },
+  { id: 'crystal', label: 'Кристалл' },
+  { id: 'gyro', label: 'Гироскоп' },
+];
+
+const CURSOR_RIM_PALETTE = [
+  new THREE.Color('#4F05FF'),
+  new THREE.Color('#7E22CE'),
+  new THREE.Color('#BF56FF'),
+  new THREE.Color('#3B82F6'),
+];
+
+function applyCursorGrazingRimShader(material, sharedUniforms) {
+  material.customProgramCacheKey = () => 'visionbox-cursor-rim-v2';
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uCursorPos = sharedUniforms.uCursorPos;
+    shader.uniforms.uCursorGlow = sharedUniforms.uCursorGlow;
+    shader.uniforms.uCursorColor = sharedUniforms.uCursorColor;
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vCursorWorldPos;
+        varying vec3 vCursorWorldNormal;`
+      )
+      .replace(
+        '#include <beginnormal_vertex>',
+        `#include <beginnormal_vertex>
+        vCursorWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vCursorWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform vec3 uCursorPos;
+        uniform float uCursorGlow;
+        uniform vec3 uCursorColor;
+        varying vec3 vCursorWorldPos;
+        varying vec3 vCursorWorldNormal;`
+      )
+      .replace(
+        '#include <dithering_fragment>',
+        `vec3 vbViewDir = normalize(cameraPosition - vCursorWorldPos);
+        vec3 vbWorldN = normalize(vCursorWorldNormal);
+        float vbFrontFacing = clamp(dot(vbWorldN, vbViewDir), 0.0, 1.0);
+        // Grazing side/half-turn reflection: 0 on faces pointing straight at viewer, natural metallic blue-violet reflection on semi-profile
+        float vbGrazing = pow(1.0 - vbFrontFacing, 2.75) * smoothstep(0.86, 0.28, vbFrontFacing);
+        vec3 vbToCursor = normalize(uCursorPos - vCursorWorldPos);
+        float vbCursorAlign = smoothstep(-0.12, 0.78, dot(vbWorldN, vbToCursor));
+        float vbCursorRim = vbGrazing * vbCursorAlign * uCursorGlow;
+        gl_FragColor.rgb += uCursorColor * vbCursorRim * 0.62;
+        #include <dithering_fragment>`
+      );
+  };
+}
+
+// Max bounding radius strictly <= 0.205m centered at Z = +0.07 so it stays >= 10cm ahead of Z = -0.239 back wall
+function InnerFloatingObject({ mode = 'sculpture' }) {
+  const rootRef = useRef(null);
+  const ring1Ref = useRef(null);
+  const ring2Ref = useRef(null);
+
+  useFrame((state, delta) => {
+    const dt = Math.min(delta, 0.08);
+    const t = state.clock.elapsedTime;
+    if (rootRef.current) {
+      rootRef.current.rotation.y += dt * 0.65;
+      rootRef.current.rotation.x = Math.sin(t * 0.9) * 0.16;
+      rootRef.current.position.y = 1.08 + Math.sin(t * 1.5) * 0.03;
+    }
+    if (ring1Ref.current) {
+      ring1Ref.current.rotation.z += dt * 0.85;
+      ring1Ref.current.rotation.x = Math.cos(t * 0.8) * 0.5;
+    }
+    if (ring2Ref.current) {
+      ring2Ref.current.rotation.y -= dt * 1.0;
+      ring2Ref.current.rotation.z = Math.sin(t * 0.7) * 0.55;
+    }
+  });
+
+  return (
+    <group ref={rootRef} position={[0, 1.08, 0.07]}>
+      {mode === 'sculpture' && (
+        <>
+          <mesh castShadow>
+            <torusKnotGeometry args={[0.135, 0.042, 96, 20]} />
+            <meshPhysicalMaterial
+              color="#4F05FF"
+              emissive="#190088"
+              emissiveIntensity={0.14}
+              metalness={0.84}
+              roughness={0.16}
+              clearcoat={1}
+              clearcoatRoughness={0.1}
+              envMapIntensity={2.0}
+            />
+          </mesh>
+          <mesh ref={ring1Ref} rotation={[Math.PI / 3, 0, 0]} castShadow>
+            <torusGeometry args={[0.205, 0.009, 14, 64]} />
+            <meshStandardMaterial
+              color="#E300C6"
+              emissive="#9E24C8"
+              emissiveIntensity={0.28}
+              metalness={0.86}
+              roughness={0.18}
+            />
+          </mesh>
+        </>
+      )}
+
+      {mode === 'crystal' && (
+        <>
+          <mesh scale={[0.82, 1.24, 0.82]} castShadow>
+            <octahedronGeometry args={[0.17, 0]} />
+            <meshPhysicalMaterial
+              color="#6E22FF"
+              emissive="#1B008A"
+              emissiveIntensity={0.14}
+              metalness={0.8}
+              roughness={0.12}
+              clearcoat={1}
+              clearcoatRoughness={0.08}
+              envMapIntensity={2.0}
+            />
+          </mesh>
+          <mesh scale={[0.96, 1.38, 0.96]}>
+            <octahedronGeometry args={[0.175, 0]} />
+            <meshStandardMaterial color="#E300C6" wireframe metalness={0.7} roughness={0.24} />
+          </mesh>
+          <mesh ref={ring1Ref} rotation={[Math.PI / 2.4, 0.3, 0]} castShadow>
+            <torusGeometry args={[0.21, 0.008, 14, 64]} />
+            <meshStandardMaterial
+              color="#2400FF"
+              emissive="#5E14E8"
+              emissiveIntensity={0.32}
+              metalness={0.86}
+              roughness={0.18}
+            />
+          </mesh>
+        </>
+      )}
+
+      {mode === 'gyro' && (
+        <>
+          <mesh castShadow>
+            <icosahedronGeometry args={[0.095, 1]} />
+            <meshPhysicalMaterial
+              color="#E300C6"
+              emissive="#5B058A"
+              emissiveIntensity={0.2}
+              metalness={0.88}
+              roughness={0.14}
+              clearcoat={1}
+              envMapIntensity={2.0}
+            />
+          </mesh>
+          <mesh ref={ring1Ref} castShadow>
+            <torusGeometry args={[0.155, 0.011, 14, 64]} />
+            <meshStandardMaterial color="#4F05FF" metalness={0.9} roughness={0.16} />
+          </mesh>
+          <mesh ref={ring2Ref} rotation={[Math.PI / 2, Math.PI / 4, 0]} castShadow>
+            <torusGeometry args={[0.205, 0.01, 14, 64]} />
+            <meshStandardMaterial
+              color="#BF56FF"
+              emissive="#4B10B8"
+              emissiveIntensity={0.22}
+              metalness={0.86}
+              roughness={0.2}
+            />
+          </mesh>
+        </>
+      )}
+    </group>
+  );
+}
+
+function VisionBoxModel({ finish = 'obsidian', objectMode = 'sculpture', pointerStateRef }) {
   const [sourceScene, setSourceScene] = useState(() => cachedGltf);
-  const photoTex = useSafeTexture(screenPhoto);
-  const screenMatRef = useRef(null);
-  const groupRef = useRef(null);
-  const holoRef = useRef(null);
+
+  const cursorUniforms = useMemo(
+    () => ({
+      uCursorPos: { value: new THREE.Vector3(-1.4, 0.2, -0.85) },
+      uCursorGlow: { value: 0.0 },
+      uCursorColor: { value: new THREE.Color('#7C3AED') },
+    }),
+    []
+  );
+  const cursorTargetVec = useMemo(() => new THREE.Vector3(), []);
 
   useEffect(() => {
     let mounted = true;
@@ -139,165 +320,346 @@ function VisionBoxModel({ finish = 'obsidian', screenPhoto = './media/projects/v
     };
   }, [sourceScene]);
 
-  useEffect(() => {
-    if (screenMatRef.current) screenMatRef.current.needsUpdate = true;
-  }, [photoTex]);
-
   const preset = FINISH_PRESETS[finish] || FINISH_PRESETS.obsidian;
 
   const clonedRoot = useMemo(() => {
     if (!sourceScene) return null;
     const root = sourceScene.clone(true);
 
-    const housingMat = new THREE.MeshStandardMaterial(preset.housing);
-    const chamberMat = new THREE.MeshStandardMaterial(preset.chamber);
+    const housingMat = new THREE.MeshPhysicalMaterial(preset.housing);
+    applyCursorGrazingRimShader(housingMat, cursorUniforms);
+
+    // Matte anti-aliasing finish for fine perforated speaker/vent grilles so rotation never causes moire shimmer
+    const grilleMat = new THREE.MeshStandardMaterial({
+      color: preset.grilleColor,
+      metalness: 0.12,
+      roughness: 0.78,
+      envMapIntensity: 0.25,
+    });
+
+    const whiteChamberMat = new THREE.MeshStandardMaterial({
+      color: '#A8B0BE',
+      emissive: '#000000',
+      emissiveIntensity: 0,
+      metalness: 0.0,
+      roughness: 0.88,
+      envMapIntensity: 0.08,
+      side: THREE.DoubleSide,
+    });
+    const recessShadowMat = new THREE.MeshStandardMaterial({
+      color: '#111318',
+      metalness: 0.15,
+      roughness: 0.72,
+      envMapIntensity: 0.25,
+    });
     const sealMat = new THREE.MeshStandardMaterial(preset.seal);
     const nickelMat = new THREE.MeshStandardMaterial(preset.nickel);
-    const recessMat = new THREE.MeshStandardMaterial({ color: '#050608', metalness: 0.1, roughness: 0.6 });
     const lensMat = new THREE.MeshStandardMaterial({
       color: '#110824',
-      metalness: 0.75,
-      roughness: 0.1,
+      metalness: 0.78,
+      roughness: 0.12,
       emissive: '#BF56FF',
-      emissiveIntensity: 0.35,
-    });
-    const glassMat = new THREE.MeshPhysicalMaterial({
-      color: '#F4F9FF',
-      transparent: true,
-      opacity: 0.14,
-      roughness: 0.04,
-      metalness: 0.08,
-      reflectivity: 0.9,
-      depthWrite: false,
+      emissiveIntensity: 0.3,
     });
 
     root.traverse((child) => {
       if (child.isMesh) {
-        const name = child.material?.name || '';
-        if (name.includes('Warm porcelain')) child.material = housingMat;
-        else if (name.includes('Cool satin light chamber')) child.material = chamberMat;
-        else if (name.includes('Graphite elastomer')) child.material = sealMat;
-        else if (name.includes('Brushed nickel')) child.material = nickelMat;
-        else if (name.includes('Coated optical glass')) child.material = lensMat;
-        else if (name.includes('Anti-reflective front glazing')) {
-          child.material = glassMat;
-          child.renderOrder = 10;
-        } else {
-          child.material = recessMat;
+        const matName = child.material?.name || '';
+        const objName = child.name || '';
+        if (
+          matName.includes('Anti-reflective front glazing') ||
+          objName.includes('Optical cover glass')
+        ) {
+          child.visible = false;
+          return;
+        }
+
+        child.castShadow = false;
+        child.receiveShadow = true;
+
+        // Assign matte grille material to micro-perforated grilles to eliminate moire shimmer while rotating
+        if (objName.includes('perforated grille')) {
+          child.material = grilleMat;
+        } else if (matName.includes('Warm porcelain')) {
+          child.material = housingMat;
+        } else if (matName.includes('Cool satin light chamber')) {
+          child.material = whiteChamberMat;
+        } else if (matName.includes('Graphite elastomer')) {
+          child.material = sealMat;
+        } else if (matName.includes('Brushed nickel')) {
+          child.material = nickelMat;
+        } else if (matName.includes('Coated optical glass')) {
+          child.material = lensMat;
+        } else if (matName.includes('Recess shadow')) {
+          child.material = recessShadowMat;
         }
       }
     });
     return root;
-  }, [sourceScene, preset]);
+  }, [sourceScene, preset, cursorUniforms]);
 
   useFrame((state, delta) => {
-    const dt = Math.min(delta, 0.08);
-    if (holoRef.current) {
-      holoRef.current.rotation.y += dt * 0.7;
-      holoRef.current.rotation.x = Math.sin(state.clock.elapsedTime * 1.1) * 0.2;
-    }
+    const dt = Math.min(delta, 0.05);
+    const ps = pointerStateRef.current;
+
+    // Smooth cursor world target placed slightly behind & left/right of VisionBox (Z = -0.85)
+    const targetX = THREE.MathUtils.clamp(ps.nx * 2.1, -2.0, 2.0);
+    const targetY = THREE.MathUtils.clamp(ps.ny * 1.15, -0.9, 1.25);
+    cursorTargetVec.set(targetX, targetY, -0.82);
+    cursorUniforms.uCursorPos.value.lerp(cursorTargetVec, Math.min(1, dt * 8.0));
+
+    // Fluid-like decay when cursor stops moving
+    ps.energy = Math.max(0, ps.energy - dt * 0.65);
+    cursorUniforms.uCursorGlow.value = THREE.MathUtils.lerp(
+      cursorUniforms.uCursorGlow.value,
+      ps.energy,
+      Math.min(1, dt * 10.0)
+    );
+
+    // Smoothly cycle neon fluid color along palette
+    const colorClock = state.clock.elapsedTime * 0.65;
+    const cIdx = Math.floor(colorClock) % CURSOR_RIM_PALETTE.length;
+    const cNext = (cIdx + 1) % CURSOR_RIM_PALETTE.length;
+    const blend = colorClock - Math.floor(colorClock);
+    cursorUniforms.uCursorColor.value
+      .copy(CURSOR_RIM_PALETTE[cIdx])
+      .lerp(CURSOR_RIM_PALETTE[cNext], blend);
   });
 
   return (
-    <group ref={groupRef} position={[0, -1.08, 0]} scale={1.12}>
+    <group position={[0, -1.1, 0]} scale={1}>
       {clonedRoot ? (
         <primitive object={clonedRoot} />
       ) : (
-        <mesh position={[0, 1.1, 0]}>
-          <boxGeometry args={[1.28, 2.2, 0.56]} />
-          <meshStandardMaterial color={preset.housing.color} metalness={0.5} roughness={0.28} />
-        </mesh>
+        <group>
+          <mesh position={[0, 1.1, 0]} receiveShadow>
+            <boxGeometry args={[1.28, 2.2, 0.56]} />
+            <meshPhysicalMaterial {...preset.housing} />
+          </mesh>
+          <mesh position={[0, 1.1, 0.06]} receiveShadow>
+            <boxGeometry args={[1.08, 1.88, 0.48]} />
+            <meshStandardMaterial color="#A8B0BE" roughness={0.88} />
+          </mesh>
+        </group>
       )}
 
-      {/* Active 86" 9:16 Screen Plane */}
-      <mesh position={[0, 1.13, 0.06]}>
-        <planeGeometry args={[1.07, 1.9]} />
-        <meshBasicMaterial
-          ref={screenMatRef}
-          key={photoTex ? 'tex' : 'blank'}
-          map={photoTex || null}
-          color={photoTex ? '#ffffff' : '#181424'}
-          toneMapped={false}
-        />
-      </mesh>
-
-      {/* Volumetric Holographic Torus Inside Chamber */}
-      <mesh ref={holoRef} position={[0, 1.13, 0.19]}>
-        <torusKnotGeometry args={[0.21, 0.055, 96, 16]} />
-        <meshStandardMaterial
-          color="#BF56FF"
-          emissive="#E300C6"
-          emissiveIntensity={0.45}
-          metalness={0.8}
-          roughness={0.18}
-          wireframe
-        />
-      </mesh>
+      {/* Volumetric 3D Object Centered Safely Inside Pearl Cyclorama */}
+      <InnerFloatingObject mode={objectMode} />
     </group>
   );
 }
 
-const SCREEN_SAMPLES = [
-  { label: 'Шоурум 3D', url: './media/projects/visionbox-showroom-hero.jpg' },
-  { label: 'BMW Конфигуратор', url: './media/visionbox-auto-configurator.jpg' },
-  { label: 'AI-Аватар «Лия»', url: './media/event-ai-ambassador.jpg' },
-  { label: 'Падел-индор', url: './media/padel-seligerskaya-megafon.jpg' },
-];
+/* Smooth Procedural 360° HalfFloat Equirectangular HDR Studio Map (wide band curves prevent high-frequency edge shimmer) */
+function createStudioHDRTexture() {
+  const width = 256;
+  const height = 128;
+  const data = new Uint16Array(width * height * 4);
+  const toHalf = THREE.DataUtils.toHalfFloat;
+
+  for (let y = 0; y < height; y++) {
+    const v = y / (height - 1);
+    const phi = (v - 0.5) * Math.PI;
+    const cosPhi = Math.cos(phi);
+    const sinPhi = Math.sin(phi);
+
+    for (let x = 0; x < width; x++) {
+      const u = x / width;
+      const theta = (u - 0.5) * Math.PI * 2;
+
+      let r = 0.04;
+      let g = 0.044;
+      let b = 0.062;
+
+      if (sinPhi < 0) {
+        const floorFactor = Math.pow(-sinPhi, 0.75);
+        r += 0.09 * floorFactor;
+        g += 0.11 * floorFactor;
+        b += 0.16 * floorFactor;
+      }
+
+      // Wide smooth horizon wave (soft gallery ribbon without narrow aliasing spikes)
+      const horizonWave = 0.06 + 0.14 * Math.sin(theta * 2.0 + 0.6);
+      const distHorizon = Math.abs(phi - horizonWave);
+      const bandHorizon = Math.exp(-(distHorizon * distHorizon) / 0.022);
+      const louverMod = 0.4 + 0.6 * Math.pow(Math.max(Math.sin(theta * 3.0 + phi * 1.5), 0), 1.6);
+      r += bandHorizon * louverMod * 2.2;
+      g += bandHorizon * louverMod * 2.4;
+      b += bandHorizon * louverMod * 3.0;
+
+      // Soft sweeping gallery skylight curve
+      const diagPhase = Math.sin(theta * 2.0 + phi * 3.0);
+      if (sinPhi > 0.05 && diagPhase > 0.45) {
+        const rib = Math.pow((diagPhase - 0.45) / 0.55, 2.0) * Math.pow(cosPhi, 0.5);
+        r += rib * 3.4;
+        g += rib * 3.6;
+        b += rib * 4.2;
+      }
+
+      // Broadened soft studio specular arcs (smooth highlights during motion — zero moire sparkle)
+      const blade1 = Math.exp(-Math.pow(theta - 1.15, 2) / 0.048) * cosPhi;
+      const blade2 = Math.exp(-Math.pow(theta + 1.25, 2) / 0.052) * cosPhi;
+      const bladeRear = Math.exp(-Math.pow(Math.abs(theta) - 2.55, 2) / 0.058) * cosPhi;
+      r += blade1 * 4.6 + blade2 * 3.2 + bladeRear * 3.0;
+      g += blade1 * 4.8 + blade2 * 3.4 + bladeRear * 3.2;
+      b += blade1 * 5.2 + blade2 * 4.2 + bladeRear * 4.3;
+
+      const violetRim =
+        Math.exp(-Math.pow(theta + 2.05, 2) / 0.18) * Math.exp(-Math.pow(phi + 0.12, 2) / 0.1);
+      const cobaltRim =
+        Math.exp(-Math.pow(theta - 2.15, 2) / 0.2) * Math.exp(-Math.pow(phi - 0.18, 2) / 0.1);
+      r += violetRim * 2.2 + cobaltRim * 0.45;
+      g += violetRim * 0.35 + cobaltRim * 0.95;
+      b += violetRim * 2.7 + cobaltRim * 3.2;
+
+      const idx = (y * width + x) * 4;
+      data[idx] = toHalf(Math.min(r, 12.0));
+      data[idx + 1] = toHalf(Math.min(g, 12.0));
+      data[idx + 2] = toHalf(Math.min(b, 12.0));
+      data[idx + 3] = toHalf(1.0);
+    }
+  }
+
+  const tex = new THREE.DataTexture(data, width, height, THREE.RGBAFormat, THREE.HalfFloatType);
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function ArchitecturalHDRStudio() {
+  const hdrTex = useMemo(() => createStudioHDRTexture(), []);
+  useEffect(() => () => hdrTex.dispose(), [hdrTex]);
+  return <Environment map={hdrTex} />;
+}
 
 export default function VisionBox3DStage() {
   const [finish, setFinish] = useState('obsidian');
-  const [screenIdx, setScreenIdx] = useState(0);
+  const [objectMode, setObjectMode] = useState('sculpture');
+  const stageRef = useRef(null);
+  const pointerStateRef = useRef({ nx: -0.75, ny: 0.15, energy: 0.0 });
+
+  const isMobile =
+    typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+  // Track mouse & mobile touch across window to feed grazing cursor reflections when pointer lights up fluid nearby
+  useEffect(() => {
+    const updateFromClient = (clientX, clientY) => {
+      const rect = stageRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const cx = rect.left + rect.width * 0.5;
+      const cy = rect.top + rect.height * 0.5;
+      const nx = (clientX - cx) / Math.max(rect.width * 0.5, 1);
+      const ny = -(clientY - cy) / Math.max(rect.height * 0.5, 1);
+      // Respond whenever pointer is in or near the VisionBox half of the screen
+      if (Math.abs(nx) < 1.8 && Math.abs(ny) < 1.5) {
+        pointerStateRef.current.nx = THREE.MathUtils.clamp(nx, -1.2, 1.2);
+        pointerStateRef.current.ny = THREE.MathUtils.clamp(ny, -1.0, 1.0);
+        pointerStateRef.current.energy = 1.0;
+      }
+    };
+
+    const onMouseMove = (e) => updateFromClient(e.clientX, e.clientY);
+    const onTouchMove = (e) => {
+      const t = e.touches?.[0];
+      if (t) updateFromClient(t.clientX, t.clientY);
+    };
+
+    window.addEventListener('mousemove', onMouseMove, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: true });
+    window.addEventListener('touchstart', onTouchMove, { passive: true });
+    return () => {
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('touchstart', onTouchMove);
+    };
+  }, []);
 
   return (
-    <div className="glass-panel relative flex flex-col overflow-hidden rounded-[1.5rem] p-4 sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/10">
-        <div>
-          <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#BF56FF]">
-            ИНТЕРАКТИВНЫЙ 3D-СТЕНД · GLB
-          </span>
-          <div className="text-sm font-semibold text-white">VisionBox 86″ 4K (вращайте мышью)</div>
-        </div>
-        <span className="rounded-full border border-white/15 bg-black/50 px-3 py-1 font-mono text-[10px] text-[#828282]">
-          2,20 × 1,31 × 0,60 м
-        </span>
-      </div>
-
-      <div className="relative h-[420px] sm:h-[480px] w-full">
-        <WebGLErrorBoundary fallbackImage={SCREEN_SAMPLES[screenIdx].url}>
+    <div ref={stageRef} className="relative flex flex-col">
+      {/* Frameless Open-Space 3D Viewport (full monolith in view, rotate enabled, zoom disabled) */}
+      <div className="relative h-[520px] sm:h-[600px] lg:h-[640px] w-full">
+        <WebGLErrorBoundary>
           <Canvas
-            dpr={[1, 2]}
-            camera={{ position: [0.35, 0.25, 3.3], fov: 38 }}
-            gl={{ alpha: true, antialias: true, powerPreference: 'high-performance' }}
+            shadows="percentage"
+            dpr={isMobile ? [1, 1.5] : [1, 2]}
+            camera={{ position: [0.68, 0.18, 4.15], fov: 36 }}
+            gl={{
+              alpha: true,
+              antialias: true,
+              powerPreference: 'high-performance',
+              toneMapping: THREE.ACESFilmicToneMapping,
+              toneMappingExposure: 0.94,
+            }}
           >
-            <ambientLight intensity={0.7} />
-            <directionalLight position={[4, 6, 4]} intensity={2.2} color="#ffffff" />
-            <pointLight position={[-3, 2, 3]} intensity={2.4} color="#E300C6" />
-            <pointLight position={[3, -1, 2]} intensity={2.2} color="#2400FF" />
-            <Environment resolution={256}>
-              <group rotation={[-Math.PI / 4, -0.3, 0]}>
-                <Lightformer form="rect" intensity={2.4} position={[0, 5, -6]} scale={[10, 4, 1]} color="#FFFFFF" />
-                <Lightformer form="rect" intensity={1.8} position={[-6, 2, 3]} rotation={[0, Math.PI / 2, 0]} scale={[8, 4, 1]} color="#E300C6" />
-                <Lightformer form="rect" intensity={1.8} position={[6, 1, 2]} rotation={[0, -Math.PI / 2, 0]} scale={[8, 4, 1]} color="#2400FF" />
-              </group>
-            </Environment>
+            <ambientLight intensity={0.18} color="#DCE2EE" />
+            <hemisphereLight args={['#E0E6F2', '#444B5A', 0.24]} />
+
+            {/* Studio Key Light (1024 shadow map for fast 60fps on iPhone 12) */}
+            <directionalLight
+              position={[1.45, 2.15, 4.4]}
+              intensity={1.72}
+              color="#FFFDFB"
+              castShadow
+              shadow-mapSize={[1024, 1024]}
+              shadow-camera-near={0.5}
+              shadow-camera-far={12}
+              shadow-camera-left={-1.0}
+              shadow-camera-right={1.0}
+              shadow-camera-top={1.5}
+              shadow-camera-bottom={-1.5}
+              shadow-bias={-0.0004}
+              shadow-normalBias={0.012}
+              shadow-radius={2}
+            />
+
+            {/* Side/Rear Sculptural Rim Lights (Z <= 0.1) */}
+            <directionalLight position={[-4.8, 1.8, 0.1]} intensity={1.15} color="#E6EEFF" />
+            <directionalLight position={[-3.2, 3.0, -4.6]} intensity={1.45} color="#FFFFFF" />
+            <directionalLight position={[3.6, 1.5, -4.4]} intensity={1.25} color="#EBD6FF" />
+
+            <ArchitecturalHDRStudio />
+
             <Suspense fallback={null}>
-              <VisionBoxModel finish={finish} screenPhoto={SCREEN_SAMPLES[screenIdx].url} />
+              <VisionBoxModel
+                finish={finish}
+                objectMode={objectMode}
+                pointerStateRef={pointerStateRef}
+              />
             </Suspense>
+
+            {/* Baked once (frames=1) for zero per-frame GPU cost on mobile */}
+            <ContactShadows
+              frames={1}
+              resolution={256}
+              position={[0, -1.11, 0]}
+              opacity={0.45}
+              scale={5.2}
+              blur={2.4}
+              far={2.2}
+              color="#000000"
+            />
+
             <OrbitControls
+              target={[0, 0, 0]}
               enablePan={false}
               enableZoom={false}
-              minPolarAngle={Math.PI / 3}
-              maxPolarAngle={Math.PI / 1.8}
+              enableRotate={true}
+              enableDamping={true}
+              dampingFactor={0.055}
+              minPolarAngle={Math.PI / 3.4}
+              maxPolarAngle={Math.PI / 1.75}
               autoRotate
-              autoRotateSpeed={0.9}
+              autoRotateSpeed={0.85}
             />
           </Canvas>
         </WebGLErrorBoundary>
       </div>
 
-      {/* Controls: Finish & Screen Content */}
-      <div className="mt-2 flex flex-col gap-3 border-t border-white/10 pt-3">
-        <div className="flex flex-wrap items-center gap-2">
+      {/* Minimal Floating Controls Below Frameless Viewport */}
+      <div className="mt-3 flex flex-col gap-2.5">
+        <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2">
           <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#828282] mr-1">
             Корпус:
           </span>
@@ -317,22 +679,22 @@ export default function VisionBox3DStage() {
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2">
           <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#828282] mr-1">
-            Контент:
+            3D-объект:
           </span>
-          {SCREEN_SAMPLES.map((s, idx) => (
+          {OBJECT_PRESETS.map((obj) => (
             <button
-              key={s.label}
+              key={obj.id}
               type="button"
-              onClick={() => setScreenIdx(idx)}
+              onClick={() => setObjectMode(obj.id)}
               className={`btn-press rounded-full px-3 py-1 text-[11px] font-medium transition-colors ${
-                screenIdx === idx
+                objectMode === obj.id
                   ? 'border border-white bg-white text-black'
                   : 'border border-white/15 bg-white/5 text-[#828282] hover:text-white'
               }`}
             >
-              {s.label}
+              {obj.label}
             </button>
           ))}
         </div>

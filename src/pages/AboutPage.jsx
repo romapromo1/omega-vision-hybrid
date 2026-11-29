@@ -104,6 +104,7 @@ export default function AboutPage({ onNavigate, onPlayReel }) {
                     setSelectedService(isExpanded ? null : srv.num);
                   }
                 }}
+                data-no-fluid
                 className={`${colSpan} group relative min-h-[16rem] sm:min-h-[19rem] overflow-hidden rounded-2xl border border-white/15 bg-[#121216] p-6 flex flex-col justify-between transition-colors hover:border-[#BF56FF]/60`}
               >
                 <img

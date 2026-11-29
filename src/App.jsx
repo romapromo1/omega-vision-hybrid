@@ -65,13 +65,8 @@ export default function App() {
     }
   }, []);
 
-  const handleDiscoverMagic = useCallback(() => {
-    const el = document.getElementById('send-mail');
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth' });
-    } else {
-      navigate('brief');
-    }
+  const handleOpenCalculator = useCallback(() => {
+    navigate('brief');
   }, [navigate]);
 
   return (
@@ -88,7 +83,7 @@ export default function App() {
         showLogo={route !== 'home' || scrolledPastHero}
         onNavigate={navigate}
         onOpenMenu={() => setMenuOpen(true)}
-        onDiscoverMagic={handleDiscoverMagic}
+        onOpenCalculator={handleOpenCalculator}
       />
 
       {/* Right Rounded Slide-Out Drawer */}

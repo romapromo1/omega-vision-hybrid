@@ -37,7 +37,7 @@ export default function BriefSection({ onOpenWizard }) {
                   className="glass-panel btn-press rounded-xl p-4 hover:border-[#BF56FF] transition-colors"
                 >
                   <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#828282]">
-                    Почта для брифов
+                    Почта для расчёта
                   </div>
                   <div className="mt-1.5 text-sm font-medium text-white break-all">
                     {CONTACT.email}
