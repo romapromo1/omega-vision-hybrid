@@ -5,32 +5,36 @@
  * Omega Vision neon-magenta / electric-blue palette cycling.
  */
 
-export function initFluidSimulation(canvas) {
-  if (!canvas) return () => {};
+export function initFluidSimulation(host, options = {}) {
+  if (!host) return () => {};
+
+  const isMobileViewport =
+    typeof window !== 'undefined' &&
+    (window.innerWidth < 768 || /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent));
 
   const config = {
-    SIM_RESOLUTION: 128,
-    DYE_RESOLUTION: 512,
-    DENSITY_DISSIPATION: 1.35,
-    VELOCITY_DISSIPATION: 0.22,
+    SIM_RESOLUTION: isMobileViewport ? 64 : 128,
+    DYE_RESOLUTION: isMobileViewport ? 256 : 512,
+    DENSITY_DISSIPATION: isMobileViewport ? 1.1 : 1.35,
+    VELOCITY_DISSIPATION: 0.2,
     PRESSURE: 0.08,
-    PRESSURE_ITERATIONS: 24,
-    CURL: 6,
-    SPLAT_RADIUS: 0.14,
-    SPLAT_FORCE: 1600,
-    SHADING: true,
+    PRESSURE_ITERATIONS: isMobileViewport ? 14 : 24,
+    CURL: 7,
+    SPLAT_RADIUS: isMobileViewport ? 0.25 : 0.14,
+    SPLAT_FORCE: isMobileViewport ? 1900 : 1600,
+    SHADING: !isMobileViewport,
     COLORFUL: true,
     COLOR_UPDATE_SPEED: 10,
     PAUSED: false,
     BACK_COLOR: { r: 0, g: 0, b: 0 },
     TRANSPARENT: false,
     BLOOM: true,
-    BLOOM_ITERATIONS: 5,
-    BLOOM_RESOLUTION: 64,
-    BLOOM_INTENSITY: 0.55,
-    BLOOM_THRESHOLD: 0.65,
+    BLOOM_ITERATIONS: isMobileViewport ? 4 : 5,
+    BLOOM_RESOLUTION: isMobileViewport ? 48 : 64,
+    BLOOM_INTENSITY: isMobileViewport ? 0.65 : 0.55,
+    BLOOM_THRESHOLD: isMobileViewport ? 0.55 : 0.65,
     BLOOM_SOFT_KNEE: 0.6,
-    SUNRAYS: true,
+    SUNRAYS: !isMobileViewport,
     SUNRAYS_RESOLUTION: 64,
     SUNRAYS_WEIGHT: 0.08,
   };
@@ -49,11 +53,12 @@ export function initFluidSimulation(canvas) {
   }
 
   // Saturated localized trail matching (#4f05ff, #f84cff, #ff8ff0, #8fbeff) without flooding dark background
+  const mobileGainBoost = isMobileViewport ? 1.3 : 1.0;
   const TRAIL_PALETTE = [
-    { hex: '#4f05ff', gain: 0.23 },
-    { hex: '#f51cff', gain: 0.19 },
-    { hex: '#ff38e6', gain: 0.17 },
-    { hex: '#2e88ff', gain: 0.20 },
+    { hex: '#4f05ff', gain: 0.23 * mobileGainBoost },
+    { hex: '#f51cff', gain: 0.19 * mobileGainBoost },
+    { hex: '#ff38e6', gain: 0.17 * mobileGainBoost },
+    { hex: '#2e88ff', gain: 0.20 * mobileGainBoost },
   ];
   let paletteIndex = 0;
 
@@ -77,77 +82,121 @@ export function initFluidSimulation(canvas) {
     return hexToFluidColor(entry.hex, entry.gain);
   }
 
+  if (options.force2D) {
+    return start2DFallback(host, TRAIL_PALETTE, generateColor);
+  }
+
+  function createFreshCanvas() {
+    host.innerHTML = '';
+    const c = document.createElement('canvas');
+    c.className = 'block w-full h-full';
+    host.appendChild(c);
+    return c;
+  }
+
   let globalColor = generateColor();
   const pointers = [new PointerPrototype()];
   const splatStack = [2];
 
   const params = { alpha: true, depth: false, stencil: false, antialias: false, preserveDrawingBuffer: false };
-  let gl = canvas.getContext('webgl2', params);
-  const isWebGL2 = !!gl;
-  if (!isWebGL2) {
-    gl = canvas.getContext('webgl', params) || canvas.getContext('experimental-webgl', params);
-  }
-  if (!gl) return () => {};
 
-  let halfFloat;
-  let supportLinearFiltering;
-  if (isWebGL2) {
-    gl.getExtension('EXT_color_buffer_float');
-    gl.getExtension('EXT_color_buffer_half_float');
-    supportLinearFiltering = gl.getExtension('OES_texture_float_linear');
-  } else {
-    halfFloat = gl.getExtension('OES_texture_half_float');
-    supportLinearFiltering = gl.getExtension('OES_texture_half_float_linear');
-  }
-
-  if (!isWebGL2 && !halfFloat) return () => {};
-
-  gl.clearColor(0.0, 0.0, 0.0, 1.0);
-  const halfFloatTexType = isWebGL2 ? gl.HALF_FLOAT : halfFloat.HALF_FLOAT_OES;
-
-  function supportRenderTextureFormat(internalFormat, format, type) {
-    const texture = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texImage2D(gl.TEXTURE_2D, 0, internalFormat, 4, 4, 0, format, type, null);
-    const fbo = gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
-    const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
-    gl.deleteFramebuffer(fbo);
-    gl.deleteTexture(texture);
-    return status === gl.FRAMEBUFFER_COMPLETE;
+  function supportRenderTextureFormat(ctx, internalFormat, format, type) {
+    const texture = ctx.createTexture();
+    ctx.bindTexture(ctx.TEXTURE_2D, texture);
+    ctx.texParameteri(ctx.TEXTURE_2D, ctx.TEXTURE_MIN_FILTER, ctx.NEAREST);
+    ctx.texParameteri(ctx.TEXTURE_2D, ctx.TEXTURE_MAG_FILTER, ctx.NEAREST);
+    ctx.texParameteri(ctx.TEXTURE_2D, ctx.TEXTURE_WRAP_S, ctx.CLAMP_TO_EDGE);
+    ctx.texParameteri(ctx.TEXTURE_2D, ctx.TEXTURE_WRAP_T, ctx.CLAMP_TO_EDGE);
+    ctx.texImage2D(ctx.TEXTURE_2D, 0, internalFormat, 4, 4, 0, format, type, null);
+    const fbo = ctx.createFramebuffer();
+    ctx.bindFramebuffer(ctx.FRAMEBUFFER, fbo);
+    ctx.framebufferTexture2D(ctx.FRAMEBUFFER, ctx.COLOR_ATTACHMENT0, ctx.TEXTURE_2D, texture, 0);
+    const status = ctx.checkFramebufferStatus(ctx.FRAMEBUFFER);
+    ctx.deleteFramebuffer(fbo);
+    ctx.deleteTexture(texture);
+    return status === ctx.FRAMEBUFFER_COMPLETE;
   }
 
-  function getSupportedFormat(internalFormat, format, type) {
-    if (!supportRenderTextureFormat(internalFormat, format, type)) {
-      if (internalFormat === gl.R16F) return getSupportedFormat(gl.RG16F, gl.RG, type);
-      if (internalFormat === gl.RG16F) return getSupportedFormat(gl.RGBA16F, gl.RGBA, type);
+  function getSupportedFormat(ctx, internalFormat, format, type) {
+    if (!supportRenderTextureFormat(ctx, internalFormat, format, type)) {
+      if (internalFormat === ctx.R16F) return getSupportedFormat(ctx, ctx.RG16F, ctx.RG, type);
+      if (internalFormat === ctx.RG16F) return getSupportedFormat(ctx, ctx.RGBA16F, ctx.RGBA, type);
       return null;
     }
     return { internalFormat, format };
   }
 
-  const ext = isWebGL2
-    ? {
-        formatRGBA: getSupportedFormat(gl.RGBA16F, gl.RGBA, halfFloatTexType),
-        formatRG: getSupportedFormat(gl.RG16F, gl.RG, halfFloatTexType),
-        formatR: getSupportedFormat(gl.R16F, gl.RED, halfFloatTexType),
-        halfFloatTexType,
-        supportLinearFiltering,
+  function initWebGLContext() {
+    // 1. Try WebGL2 first
+    let c = createFreshCanvas();
+    let ctx = c.getContext('webgl2', params);
+    if (ctx) {
+      ctx.getExtension('EXT_color_buffer_float');
+      ctx.getExtension('EXT_color_buffer_half_float');
+      const linear =
+        ctx.getExtension('OES_texture_float_linear') ||
+        ctx.getExtension('OES_texture_half_float_linear');
+      const fRGBA = getSupportedFormat(ctx, ctx.RGBA16F, ctx.RGBA, ctx.HALF_FLOAT);
+      const fRG = getSupportedFormat(ctx, ctx.RG16F, ctx.RG, ctx.HALF_FLOAT);
+      const fR = getSupportedFormat(ctx, ctx.R16F, ctx.RED, ctx.HALF_FLOAT);
+      if (fRGBA && fRG && fR) {
+        return {
+          canvas: c,
+          gl: ctx,
+          ext: {
+            formatRGBA: fRGBA,
+            formatRG: fRG,
+            formatR: fR,
+            halfFloatTexType: ctx.HALF_FLOAT,
+            supportLinearFiltering: !!linear,
+          },
+        };
       }
-    : {
-        formatRGBA: getSupportedFormat(gl.RGBA, gl.RGBA, halfFloatTexType),
-        formatRG: getSupportedFormat(gl.RGBA, gl.RGBA, halfFloatTexType),
-        formatR: getSupportedFormat(gl.RGBA, gl.RGBA, halfFloatTexType),
-        halfFloatTexType,
-        supportLinearFiltering,
-      };
+    }
 
-  if (!ext.formatRGBA || !ext.formatRG || !ext.formatR) return () => {};
+    // 2. Fallback to WebGL1 with OES_texture_half_float (works on older mobile GPUs)
+    c = createFreshCanvas();
+    ctx = c.getContext('webgl', params) || c.getContext('experimental-webgl', params);
+    if (ctx) {
+      const hf = ctx.getExtension('OES_texture_half_float');
+      const linear = ctx.getExtension('OES_texture_half_float_linear');
+      if (hf) {
+        const fRGBA = getSupportedFormat(ctx, ctx.RGBA, ctx.RGBA, hf.HALF_FLOAT_OES);
+        if (fRGBA) {
+          return {
+            canvas: c,
+            gl: ctx,
+            ext: {
+              formatRGBA: fRGBA,
+              formatRG: fRGBA,
+              formatR: fRGBA,
+              halfFloatTexType: hf.HALF_FLOAT_OES,
+              supportLinearFiltering: !!linear,
+            },
+          };
+        }
+      }
+    }
+
+    return null;
+  }
+
+  const webglSetup = initWebGLContext();
+  if (!webglSetup) {
+    return start2DFallback(host, TRAIL_PALETTE, generateColor);
+  }
+
+  try {
+    return startWebGLFluid(webglSetup, host, config, pointers, splatStack, TRAIL_PALETTE, generateColor, globalColor);
+  } catch {
+    return start2DFallback(host, TRAIL_PALETTE, generateColor);
+  }
+}
+
+function startWebGLFluid(webglSetup, host, config, pointers, splatStack, TRAIL_PALETTE, generateColor, initialColor) {
+  let globalColor = initialColor;
+  const { canvas, gl, ext } = webglSetup;
+  gl.clearColor(0.0, 0.0, 0.0, 1.0);
   if (!ext.supportLinearFiltering) {
     config.DYE_RESOLUTION = 256;
     config.SHADING = false;
@@ -784,13 +833,17 @@ export function initFluidSimulation(canvas) {
   initFramebuffers();
 
   function splat(x, y, dx, dy, color) {
+    const aspectRatio = canvas.width / Math.max(canvas.height, 1);
+    const baseR = config.SPLAT_RADIUS / 100.0;
+    const radius = aspectRatio >= 1 ? baseR * aspectRatio : baseR / Math.max(aspectRatio, 0.55);
+
     gl.viewport(0, 0, velocity.width, velocity.height);
     splatProgram.bind();
     gl.uniform1i(splatProgram.uniforms.uTarget, velocity.read.attach(0));
-    gl.uniform1f(splatProgram.uniforms.aspectRatio, canvas.width / canvas.height);
+    gl.uniform1f(splatProgram.uniforms.aspectRatio, aspectRatio);
     gl.uniform2f(splatProgram.uniforms.point, x, y);
     gl.uniform3f(splatProgram.uniforms.color, dx, dy, 0.0);
-    gl.uniform1f(splatProgram.uniforms.radius, (canvas.width / canvas.height > 1 ? (config.SPLAT_RADIUS / 100.0) * (canvas.width / canvas.height) : config.SPLAT_RADIUS / 100.0));
+    gl.uniform1f(splatProgram.uniforms.radius, radius);
     blit(velocity.write.fbo);
     velocity.swap();
 
@@ -994,7 +1047,10 @@ export function initFluidSimulation(canvas) {
     }
   }
 
+  let lastTouchTime = 0;
+
   const onMouseMove = (e) => {
+    if (e.pointerType === 'touch' || Date.now() - lastTouchTime < 400) return;
     const pointer = pointers[0];
     const posX = scaleByPixelRatio(e.clientX);
     const posY = scaleByPixelRatio(e.clientY);
@@ -1009,6 +1065,7 @@ export function initFluidSimulation(canvas) {
   };
 
   const onMouseDown = (e) => {
+    if (e.pointerType === 'touch' || Date.now() - lastTouchTime < 400) return;
     const pointer = pointers[0];
     pointer.texcoordX = scaleByPixelRatio(e.clientX) / canvas.width;
     pointer.texcoordY = 1.0 - scaleByPixelRatio(e.clientY) / canvas.height;
@@ -1019,6 +1076,7 @@ export function initFluidSimulation(canvas) {
   };
 
   const onTouchStart = (e) => {
+    lastTouchTime = Date.now();
     const touches = e.touches || e.changedTouches;
     if (!touches || !touches.length) return;
     while (touches.length > pointers.length) {
@@ -1040,6 +1098,7 @@ export function initFluidSimulation(canvas) {
   };
 
   const onTouchMove = (e) => {
+    lastTouchTime = Date.now();
     const touches = e.touches || e.targetTouches;
     if (!touches || !touches.length) return;
     while (touches.length > pointers.length) {
@@ -1065,6 +1124,8 @@ export function initFluidSimulation(canvas) {
   window.addEventListener('mousedown', onMouseDown, { passive: true });
   window.addEventListener('touchstart', onTouchStart, { passive: true });
   window.addEventListener('touchmove', onTouchMove, { passive: true });
+  window.addEventListener('pointerdown', onMouseDown, { passive: true });
+  window.addEventListener('pointermove', onMouseMove, { passive: true });
 
   const colorInterval = setInterval(() => {
     globalColor = generateColor();
@@ -1106,5 +1167,92 @@ export function initFluidSimulation(canvas) {
     window.removeEventListener('mousedown', onMouseDown);
     window.removeEventListener('touchstart', onTouchStart);
     window.removeEventListener('touchmove', onTouchMove);
+    window.removeEventListener('pointerdown', onMouseDown);
+    window.removeEventListener('pointermove', onMouseMove);
+  };
+}
+
+function start2DFallback(host, palette, generateColor) {
+  host.innerHTML = '';
+  const canvas = document.createElement('canvas');
+  canvas.className = 'block w-full h-full';
+  host.appendChild(canvas);
+
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return () => {};
+
+  const orbs = [];
+  let idx = 0;
+
+  const resize = () => {
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    canvas.width = Math.max(Math.floor((canvas.clientWidth || window.innerWidth) * dpr), 1);
+    canvas.height = Math.max(Math.floor((canvas.clientHeight || window.innerHeight) * dpr), 1);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  };
+  resize();
+
+  const spawn = (x, y, r = 90) => {
+    const entry = palette[idx % palette.length];
+    orbs.push({ x, y, r, color: entry.hex, alpha: 0.72, vx: (Math.random() - 0.5) * 1.2, vy: (Math.random() - 0.5) * 1.2 });
+    if (orbs.length > 36) orbs.shift();
+  };
+
+  const onMove = (e) => spawn(e.clientX, e.clientY, 85);
+  const onTouch = (e) => {
+    const t = e.touches?.[0] || e.changedTouches?.[0];
+    if (t) spawn(t.clientX, t.clientY, 105);
+  };
+
+  const colorTimer = setInterval(() => {
+    idx = (idx + 1) % palette.length;
+    generateColor();
+  }, 550);
+
+  window.addEventListener('resize', resize, { passive: true });
+  window.addEventListener('mousemove', onMove, { passive: true });
+  window.addEventListener('mousedown', onMove, { passive: true });
+  window.addEventListener('touchstart', onTouch, { passive: true });
+  window.addEventListener('touchmove', onTouch, { passive: true });
+
+  let raf = 0;
+  const draw = () => {
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
+    ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = orbs.length - 1; i >= 0; i--) {
+      const o = orbs[i];
+      o.x += o.vx;
+      o.y += o.vy;
+      o.r += 0.8;
+      o.alpha *= 0.93;
+      if (o.alpha < 0.02) {
+        orbs.splice(i, 1);
+        continue;
+      }
+      const g = ctx.createRadialGradient(o.x, o.y, 0, o.x, o.y, o.r);
+      g.addColorStop(0, o.color);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalAlpha = o.alpha * 0.55;
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    raf = requestAnimationFrame(draw);
+  };
+  raf = requestAnimationFrame(draw);
+
+  return () => {
+    cancelAnimationFrame(raf);
+    clearInterval(colorTimer);
+    window.removeEventListener('resize', resize);
+    window.removeEventListener('mousemove', onMove);
+    window.removeEventListener('mousedown', onMove);
+    window.removeEventListener('touchstart', onTouch);
+    window.removeEventListener('touchmove', onTouch);
   };
 }
