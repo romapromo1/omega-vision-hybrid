@@ -7,6 +7,7 @@ import {
   applyOffAxisCameraProjection,
   createHoloboxChamber,
   createHoloboxParallaxTracker,
+  createQuaternionGyroDecoder,
 } from '../utils/holoboxChamber';
 
 const YS_BASE = './showcase/yandex-saves';
@@ -1038,13 +1039,17 @@ export default function YandexSavesExperience({ autoStartAfterZoom = false }) {
       if (k === 'a' || e.key === 'ArrowLeft') stateRef.current.keys.left = false;
       if (k === 'd' || e.key === 'ArrowRight') stateRef.current.keys.right = false;
     };
+    const labyrinthGyroDecoder = createQuaternionGyroDecoder({ deadbandDeg: 1.2, smoothing: 0.4 });
     const onGyro = (e) => {
-      if (stateRef.current.screen !== 'labyrinth' || stateRef.current.labyrinthPhase !== 'playing') return;
-      if (typeof e.gamma !== 'number' || typeof e.beta !== 'number') return;
-      if (stateRef.current.gyroTilt.baseBeta === null) stateRef.current.gyroTilt.baseBeta = e.beta;
+      if (stateRef.current.screen !== 'labyrinth' || stateRef.current.labyrinthPhase !== 'playing') {
+        labyrinthGyroDecoder.recalibrate();
+        return;
+      }
+      const res = labyrinthGyroDecoder.update(e);
+      if (!res) return;
       stateRef.current.gyroTilt.active = true;
-      stateRef.current.gyroTilt.x = THREE.MathUtils.clamp(e.gamma / 24, -1, 1);
-      stateRef.current.gyroTilt.y = THREE.MathUtils.clamp((e.beta - stateRef.current.gyroTilt.baseBeta) / 24, -1, 1);
+      stateRef.current.gyroTilt.x = THREE.MathUtils.clamp(res.degX / 24, -1, 1);
+      stateRef.current.gyroTilt.y = THREE.MathUtils.clamp(-res.degY / 24, -1, 1);
     };
 
     window.addEventListener('keydown', onKeyDown);

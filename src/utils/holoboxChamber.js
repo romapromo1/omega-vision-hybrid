@@ -400,6 +400,113 @@ export function applyOffAxisCameraProjection(camera, metrics, camX, camY) {
 }
 
 /**
+ * Gimbal-lock-free W3C DeviceOrientation decoder using 3D Quaternions (R_z(a) * R_x(b) * R_y(g)).
+ * Eliminates the beta=90deg Euler flip/inversion on upright smartphones and unifies yaw + roll turning.
+ */
+export function createQuaternionGyroDecoder({ deadbandDeg = 1.0, smoothing = 0.34 } = {}) {
+  const AXIS_X = new THREE.Vector3(1, 0, 0);
+  const AXIS_Y = new THREE.Vector3(0, 1, 0);
+  const AXIS_Z = new THREE.Vector3(0, 0, 1);
+  const D2R = Math.PI / 180;
+  const R2D = 180 / Math.PI;
+
+  const qZ = new THREE.Quaternion();
+  const qX = new THREE.Quaternion();
+  const qY = new THREE.Quaternion();
+  const qScr = new THREE.Quaternion();
+  const qCurr = new THREE.Quaternion();
+  const qRel = new THREE.Quaternion();
+  const zNow = new THREE.Vector3();
+
+  let baseQuat = null;
+  let prevQuat = null;
+  let useAlpha = null;
+  let warmup = 0;
+  let emaX = 0;
+  let emaY = 0;
+  let initializedEma = false;
+
+  const recalibrate = () => {
+    baseQuat = null;
+    prevQuat = null;
+    warmup = 0;
+    emaX = 0;
+    emaY = 0;
+    initializedEma = false;
+  };
+
+  const update = (e) => {
+    if (typeof e.gamma !== 'number' || typeof e.beta !== 'number') return null;
+    if (Math.abs(e.gamma) < 0.01 && Math.abs(e.beta) < 0.01) return null;
+
+    const hasAlpha = typeof e.alpha === 'number' && !Number.isNaN(e.alpha);
+    if (useAlpha === null) useAlpha = hasAlpha;
+    const aRad = (useAlpha && hasAlpha ? e.alpha : 0) * D2R;
+    const bRad = e.beta * D2R;
+    const gRad = e.gamma * D2R;
+
+    const screenAngle =
+      (typeof window !== 'undefined' &&
+        (window.screen?.orientation?.angle ?? window.orientation)) ||
+      0;
+
+    qZ.setFromAxisAngle(AXIS_Z, aRad);
+    qX.setFromAxisAngle(AXIS_X, bRad);
+    qY.setFromAxisAngle(AXIS_Y, gRad);
+    qCurr.copy(qZ).multiply(qX).multiply(qY);
+    if (screenAngle) {
+      qScr.setFromAxisAngle(AXIS_Z, -screenAngle * D2R);
+      qCurr.multiply(qScr);
+    }
+
+    warmup += 1;
+    if (!baseQuat) {
+      if (warmup < 2) {
+        if (!prevQuat) prevQuat = qCurr.clone();
+        else prevQuat.copy(qCurr);
+        return null;
+      }
+      baseQuat = qCurr.clone();
+      prevQuat = qCurr.clone();
+      emaX = 0;
+      emaY = 0;
+      initializedEma = true;
+      return { degX: 0, degY: 0, rawX: 0, rawY: 0 };
+    }
+
+    // Absorb sudden >32deg/frame magnetometer recalibration jumps without snapping the scene
+    if (prevQuat && qCurr.angleTo(prevQuat) > 0.56) {
+      qRel.copy(prevQuat).invert().multiply(qCurr);
+      baseQuat.multiply(qRel);
+    }
+    prevQuat.copy(qCurr);
+
+    qRel.copy(baseQuat).invert().multiply(qCurr);
+    zNow.set(0, 0, 1).applyQuaternion(qRel);
+
+    // rawX < 0 when turning/tilting phone LEFT; rawY > 0 when tilting screen up/flatter
+    const rawX = Math.asin(THREE.MathUtils.clamp(zNow.x, -1, 1)) * R2D;
+    const rawY = Math.asin(THREE.MathUtils.clamp(zNow.y, -1, 1)) * R2D;
+
+    if (!initializedEma) {
+      emaX = rawX;
+      emaY = rawY;
+      initializedEma = true;
+    } else {
+      emaX += (rawX - emaX) * smoothing;
+      emaY += (rawY - emaY) * smoothing;
+    }
+
+    const degX = Math.abs(emaX) < deadbandDeg ? 0 : emaX - Math.sign(emaX) * deadbandDeg;
+    const degY = Math.abs(emaY) < deadbandDeg ? 0 : emaY - Math.sign(emaY) * deadbandDeg;
+
+    return { degX, degY, rawX: emaX, rawY: emaY };
+  };
+
+  return { update, recalibrate };
+}
+
+/**
  * Tracks mouse + mobile DeviceOrientation parallax ONLY for 3D scene camera & objects.
  */
 export function createHoloboxParallaxTracker({ damp = 7.5 } = {}) {
@@ -409,14 +516,24 @@ export function createHoloboxParallaxTracker({ damp = 7.5 } = {}) {
     gyroX: 0,
     gyroY: 0,
     hasGyro: false,
-    baselineBeta: null,
-    baselineGamma: null,
-    prevGamma: null,
     x: 0,
     y: 0,
   };
 
-  const onMouseMove = (e) => {
+  const decoder = createQuaternionGyroDecoder({ deadbandDeg: 0.9, smoothing: 0.35 });
+  const isTouchPrimary =
+    typeof window !== 'undefined' &&
+    (('ontouchstart' in window || (navigator.maxTouchPoints || 0) > 0) &&
+      !window.matchMedia?.('(pointer: fine)')?.matches);
+  let lastGyroAt = 0;
+  let lastMouseAt = 0;
+
+  const onPointerMove = (e) => {
+    if (e.pointerType && e.pointerType !== 'mouse') return;
+    if (lastGyroAt && Date.now() - lastGyroAt < 4000) return;
+    if (isTouchPrimary) return;
+    lastMouseAt = Date.now();
+    state.hasGyro = false;
     const w = window.innerWidth || 1;
     const h = window.innerHeight || 1;
     state.pointerX = THREE.MathUtils.clamp(((e.clientX / w) - 0.5) * 2, -1, 1);
@@ -424,26 +541,21 @@ export function createHoloboxParallaxTracker({ damp = 7.5 } = {}) {
   };
 
   const onDeviceOrientation = (e) => {
-    if (typeof e.gamma !== 'number' || typeof e.beta !== 'number') return;
-    if (Math.abs(e.gamma) < 0.01 && Math.abs(e.beta) < 0.01) return;
-    if (state.baselineBeta === null || state.baselineGamma === null) {
-      state.baselineBeta = e.beta;
-      state.baselineGamma = THREE.MathUtils.clamp(e.gamma, -15, 15);
-      state.prevGamma = e.gamma;
-      return;
+    const res = decoder.update(e);
+    if (!res) return;
+    // Ignore sub-degree laptop sensor noise when user is actively driving via mouse
+    if (!state.hasGyro && !isTouchPrimary) {
+      const recentMouse = lastMouseAt && Date.now() - lastMouseAt < 2000;
+      if (recentMouse || Math.hypot(res.rawX, res.rawY) < 3.5) return;
     }
-    if (state.prevGamma !== null && Math.abs(e.gamma - state.prevGamma) > 35) {
-      state.prevGamma = e.gamma;
-      return;
-    }
-    state.prevGamma = e.gamma;
+    lastGyroAt = Date.now();
     state.hasGyro = true;
-    // Inverted horizontal parity: turning phone left makes scene reveal more of its left side
-    state.gyroX = -THREE.MathUtils.clamp((e.gamma - state.baselineGamma) / 24, -1, 1);
-    state.gyroY = THREE.MathUtils.clamp((e.beta - state.baselineBeta) / 24, -1, 1);
+    // Left turn/tilt (degX < 0) => positive gyroX => camera shifts RIGHT, revealing LEFT inner wall
+    state.gyroX = THREE.MathUtils.clamp(-res.degX / 24, -1, 1);
+    state.gyroY = THREE.MathUtils.clamp(-res.degY / 24, -1, 1);
   };
 
-  window.addEventListener('mousemove', onMouseMove, { passive: true });
+  window.addEventListener('pointermove', onPointerMove, { passive: true });
   window.addEventListener('deviceorientation', onDeviceOrientation, { passive: true });
 
   const requestPermission = async () => {
@@ -453,11 +565,13 @@ export function createHoloboxParallaxTracker({ damp = 7.5 } = {}) {
     ) {
       try {
         const res = await DeviceOrientationEvent.requestPermission();
+        decoder.recalibrate();
         return res === 'granted';
       } catch {
         return false;
       }
     }
+    decoder.recalibrate();
     return true;
   };
 
@@ -471,9 +585,9 @@ export function createHoloboxParallaxTracker({ damp = 7.5 } = {}) {
   };
 
   const dispose = () => {
-    window.removeEventListener('mousemove', onMouseMove);
+    window.removeEventListener('pointermove', onPointerMove);
     window.removeEventListener('deviceorientation', onDeviceOrientation);
   };
 
-  return { state, step, requestPermission, dispose };
+  return { state, step, requestPermission, recalibrate: decoder.recalibrate, dispose };
 }

@@ -8,6 +8,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { VISION_MECHANICS, getMechanicById } from '../data/visionMechanics';
 import ImmersiveMechanicModal from './ImmersiveMechanicModal';
+import { createQuaternionGyroDecoder } from '../utils/holoboxChamber';
 
 export class WebGLErrorBoundary extends React.Component {
   constructor(props) {
@@ -1137,26 +1138,32 @@ const VisionBox3DStage = React.memo(function VisionBox3DStage({
     loadVisionBoxGLB().catch(() => {});
   }, []);
 
-  // Track desktop mouse & mobile gyroscope cleanly without touch/synthetic-mouse fighting gyro
+  // Track desktop mouse & gimbal-free quaternion mobile gyroscope without synthetic-mouse conflicts
   useEffect(() => {
-    let baseBeta = null;
-    let baseGamma = null;
-    let prevRawGamma = null;
-    let gyroSamples = 0;
+    const decoder = createQuaternionGyroDecoder({ deadbandDeg: 1.0, smoothing: 0.34 });
+    const isTouchPrimary =
+      typeof window !== 'undefined' &&
+      (('ontouchstart' in window || (navigator.maxTouchPoints || 0) > 0) &&
+        !window.matchMedia?.('(pointer: fine)')?.matches);
+    let lastGyroAt = 0;
+    let lastMouseAt = 0;
     let lastTouchAt = 0;
-    let iosPermRequested = false;
+    let iosGyroGranted = false;
 
-    const updateFromClient = (clientX, clientY) => {
-      // Ignore synthetic mousemove events fired right after touch taps on mobile
+    const onPointerMove = (e) => {
+      if (e.pointerType && e.pointerType !== 'mouse') return;
+      if (isTouchPrimary || (lastGyroAt && Date.now() - lastGyroAt < 4000)) return;
       if (Date.now() - lastTouchAt < 900) return;
+
       const rect = stageRef.current?.getBoundingClientRect();
       if (!rect) return;
       const cx = rect.left + rect.width * 0.5;
       const cy = rect.top + rect.height * 0.5;
-      const nx = (clientX - cx) / Math.max(rect.width * 0.5, 1);
-      const ny = -(clientY - cy) / Math.max(rect.height * 0.5, 1);
+      const nx = (e.clientX - cx) / Math.max(rect.width * 0.5, 1);
+      const ny = -(e.clientY - cy) / Math.max(rect.height * 0.5, 1);
       // Respond whenever pointer is in or near the VisionBox half of the screen
       if (Math.abs(nx) < 1.8 && Math.abs(ny) < 1.5) {
+        lastMouseAt = Date.now();
         pointerStateRef.current.hasGyro = false;
         pointerStateRef.current.nx = THREE.MathUtils.clamp(nx, -1.2, 1.2);
         pointerStateRef.current.ny = THREE.MathUtils.clamp(ny, -1.0, 1.0);
@@ -1165,67 +1172,63 @@ const VisionBox3DStage = React.memo(function VisionBox3DStage({
     };
 
     const onDeviceOrientation = (e) => {
-      if (typeof e.gamma !== 'number' || typeof e.beta !== 'number') return;
-      // Ignore stationary zero-jitter or phantom desktop orientation ticks
-      if (Math.abs(e.gamma) < 0.01 && Math.abs(e.beta) < 0.01) return;
-
-      if (baseBeta === null || baseGamma === null) {
-        baseBeta = e.beta;
-        baseGamma = THREE.MathUtils.clamp(e.gamma, -25, 25);
-        prevRawGamma = e.gamma;
-        return;
+      const res = decoder.update(e);
+      if (!res) return;
+      // Ignore stationary laptop/browser background orientation noise when driving with mouse
+      if (!pointerStateRef.current.hasGyro && !isTouchPrimary) {
+        const recentMouse = lastMouseAt && Date.now() - lastMouseAt < 2000;
+        if (recentMouse || Math.hypot(res.rawX, res.rawY) < 3.5) return;
       }
-
-      // Guard sudden Euler discontinuity when upright phone beta crosses ~90 deg
-      if (prevRawGamma !== null && Math.abs(e.gamma - prevRawGamma) > 35) {
-        prevRawGamma = e.gamma;
-        return;
-      }
-      prevRawGamma = e.gamma;
-
-      const dGamma = e.gamma - baseGamma;
-      const dBeta = e.beta - baseBeta;
-      gyroSamples += 1;
-      if (gyroSamples >= 2 && (Math.abs(dGamma) > 1.0 || Math.abs(dBeta) > 1.0)) {
-        pointerStateRef.current.hasGyro = true;
-      }
-      if (!pointerStateRef.current.hasGyro) return;
-
-      // Deadband 1.0 deg keeps VisionBox rock-steady when holding phone still
-      const deadG = Math.abs(dGamma) < 1.0 ? 0 : dGamma - Math.sign(dGamma) * 1.0;
-      const deadB = Math.abs(dBeta) < 1.0 ? 0 : dBeta - Math.sign(dBeta) * 1.0;
-
-      pointerStateRef.current.gyroNx = THREE.MathUtils.clamp(deadG / 22, -1.2, 1.2);
-      pointerStateRef.current.gyroNy = THREE.MathUtils.clamp(deadB / 24, -1.0, 1.0);
+      lastGyroAt = Date.now();
+      pointerStateRef.current.hasGyro = true;
+      // Left turn/tilt (degX < 0) => positive gyroNx => VisionBox turns its LEFT side toward viewer
+      pointerStateRef.current.gyroNx = THREE.MathUtils.clamp(-res.degX / 22, -1.2, 1.2);
+      pointerStateRef.current.gyroNy = THREE.MathUtils.clamp(-res.degY / 24, -1.0, 1.0);
       pointerStateRef.current.energy = Math.max(pointerStateRef.current.energy, 0.7);
     };
 
-    const maybeRequestIosGyro = () => {
+    const maybeRequestIosGyro = (fromGesture = false) => {
       lastTouchAt = Date.now();
-      if (iosPermRequested) return;
+      if (iosGyroGranted) return;
       if (
+        fromGesture &&
         typeof DeviceOrientationEvent !== 'undefined' &&
         typeof DeviceOrientationEvent.requestPermission === 'function'
       ) {
-        iosPermRequested = true;
-        DeviceOrientationEvent.requestPermission().catch(() => {});
+        DeviceOrientationEvent.requestPermission()
+          .then((res) => {
+            if (res === 'granted') {
+              iosGyroGranted = true;
+              decoder.recalibrate();
+            }
+          })
+          .catch(() => {});
       }
     };
 
-    const onMouseMove = (e) => {
-      if (e.sourceCapabilities?.firesTouchEvents) return;
-      updateFromClient(e.clientX, e.clientY);
+    const onTouchStart = () => maybeRequestIosGyro(false);
+    const onGestureTap = () => maybeRequestIosGyro(true);
+    const onHeroStep = (e) => {
+      if (e.detail?.step === 1) {
+        decoder.recalibrate();
+        pointerStateRef.current.gyroNx = 0;
+        pointerStateRef.current.gyroNy = 0;
+      }
     };
 
-    window.addEventListener('mousemove', onMouseMove, { passive: true });
-    window.addEventListener('touchstart', maybeRequestIosGyro, { passive: true });
-    window.addEventListener('pointerdown', maybeRequestIosGyro, { passive: true });
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchend', onGestureTap, { passive: true });
+    window.addEventListener('click', onGestureTap, { passive: true });
     window.addEventListener('deviceorientation', onDeviceOrientation, { passive: true });
+    window.addEventListener('ov-hero-step', onHeroStep);
     return () => {
-      window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('touchstart', maybeRequestIosGyro);
-      window.removeEventListener('pointerdown', maybeRequestIosGyro);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchend', onGestureTap);
+      window.removeEventListener('click', onGestureTap);
       window.removeEventListener('deviceorientation', onDeviceOrientation);
+      window.removeEventListener('ov-hero-step', onHeroStep);
     };
   }, []);
 
