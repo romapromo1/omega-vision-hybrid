@@ -1268,9 +1268,9 @@ const VisionBox3DStage = React.memo(function VisionBox3DStage({
       }
       lastGyroAt = Date.now();
       pointerStateRef.current.hasGyro = true;
-      // Left turn/tilt (degX < 0) => positive gyroNx => VisionBox turns its LEFT side toward viewer
-      pointerStateRef.current.gyroNx = THREE.MathUtils.clamp(-res.degX / 20, -1.2, 1.2);
-      pointerStateRef.current.gyroNy = THREE.MathUtils.clamp(-res.degY / 22, -1.0, 1.0);
+      // Full mobile Hero gyro inversion on both horizontal (X) and vertical (Y) axes
+      pointerStateRef.current.gyroNx = THREE.MathUtils.clamp(res.degX / 20, -1.2, 1.2);
+      pointerStateRef.current.gyroNy = THREE.MathUtils.clamp(res.degY / 22, -1.0, 1.0);
       pointerStateRef.current.energy = Math.max(pointerStateRef.current.energy, 0.7);
     };
 

@@ -398,11 +398,8 @@ const HomePage = React.memo(function HomePage({ onNavigate, onPlayReel, onSelect
         e.preventDefault();
         touchStartY = curY;
         transitionHeroStep(1);
-      } else if (dy < -14 && heroStepRef.current > 0) {
-        e.preventDefault();
-        touchStartY = curY;
-        transitionHeroStep(0);
       }
+      // On touch devices, never reverse-collapse revealed VisionBox back to OMEGA VISION on downward swipe
     };
 
     const onKeyDown = (e) => {
