@@ -57,17 +57,17 @@ function loadVisionBoxGLB() {
 
 const FINISH_PRESETS = {
   obsidian: {
-    label: 'Обсидиан Мат',
+    label: 'Серый сатин',
     housing: {
-      color: '#1E212B',
-      metalness: 0.56,
-      roughness: 0.3,
-      clearcoat: 0.48,
-      clearcoatRoughness: 0.24,
-      envMapIntensity: 2.0,
+      color: '#6E7584',
+      metalness: 0.16,
+      roughness: 0.28,
+      clearcoat: 0.6,
+      clearcoatRoughness: 0.22,
+      envMapIntensity: 1.75,
     },
-    grilleColor: '#171921',
-    seal: { color: '#0C0D12', metalness: 0.08, roughness: 0.65, envMapIntensity: 0.25 },
+    grilleColor: '#252933',
+    seal: { color: '#14161D', metalness: 0.08, roughness: 0.62, envMapIntensity: 0.25 },
     nickel: { color: '#D6DCE6', metalness: 0.92, roughness: 0.18, envMapIntensity: 2.1 },
   },
   titanium: {
@@ -871,7 +871,7 @@ function VisionBoxModel({
           <group>
             {/* Front left & right stereo speaker grilles matching exact GLB coordinates */}
             <mesh position={[-0.28, 2.134, 0.3008]}>
-              <planeGeometry args={[0.27, 0.088]} />
+              <planeGeometry args={[0.245, 0.082]} />
               <meshStandardMaterial
                 map={speakerTex}
                 transparent
@@ -882,7 +882,7 @@ function VisionBoxModel({
               />
             </mesh>
             <mesh position={[0.28, 2.134, 0.3008]}>
-              <planeGeometry args={[0.27, 0.088]} />
+              <planeGeometry args={[0.245, 0.082]} />
               <meshStandardMaterial
                 map={speakerTex}
                 transparent
@@ -936,49 +936,75 @@ function VisionBoxModel({
   );
 }
 
-/* Clean PMREM Studio Environment via smooth softbox Lightformers (zero HalfFloat banding or shimmer on mobile GPUs) */
+/* Rich City / Expo Event HDR Environment (mipmapped 512px PMREM cubemap with urban horizon + violet & pink event highlights) */
+const EVENT_SKYLINE_BARS = [
+  { pos: [6.5, 1.4, 7.2], rot: [0, -0.7, 0], scale: [1.6, 5.2, 1], color: '#e8efff', intensity: 2.8 },
+  { pos: [9.0, 2.6, 3.2], rot: [0, -1.2, 0], scale: [1.2, 7.4, 1], color: '#ffd9f4', intensity: 2.6 },
+  { pos: [-7.0, 1.8, 6.8], rot: [0, 0.75, 0], scale: [1.8, 6.0, 1], color: '#d7e6ff', intensity: 2.5 },
+  { pos: [-9.2, 2.2, 1.5], rot: [0, 1.4, 0], scale: [1.3, 6.8, 1], color: '#e2ccff', intensity: 2.3 },
+  { pos: [3.2, 3.1, 8.8], rot: [0, -0.3, 0], scale: [2.2, 4.6, 1], color: '#ffffff', intensity: 3.1 },
+  { pos: [-3.4, 2.8, 8.6], rot: [0, 0.35, 0], scale: [2.0, 4.2, 1], color: '#fff3e2', intensity: 2.2 },
+  { pos: [7.8, 0.4, -5.8], rot: [0, -2.2, 0], scale: [1.5, 4.8, 1], color: '#ff4fd8', intensity: 3.4 },
+  { pos: [-7.6, 0.6, -5.6], rot: [0, 2.2, 0], scale: [1.6, 5.2, 1], color: '#a84dff', intensity: 3.6 },
+];
+
 function ArchitecturalHDRStudio() {
   return (
-    <Environment resolution={256} frames={1}>
-      <color attach="background" args={['#0c0d14']} />
+    <Environment resolution={512} frames={1}>
+      <color attach="background" args={['#14182a']} />
+      {/* Event Hall Skylight Canopy */}
       <Lightformer
         form="rect"
+        intensity={2.6}
+        color="#eef4ff"
+        scale={[14, 7, 1]}
+        position={[0, 7.5, 3]}
+        target={[0, 0, 0]}
+      />
+      {/* Bright Expo Floor Bounce (keeps lower bevels & undersides luminous) */}
+      <Lightformer
+        form="rect"
+        intensity={1.5}
+        color="#cdd8f0"
+        scale={[14, 14, 1]}
+        position={[0, -6.5, 1.5]}
+        target={[0, 0, 0]}
+      />
+      {/* Urban / Exhibition Architectural Facade Light Strips */}
+      {EVENT_SKYLINE_BARS.map((bar, idx) => (
+        <Lightformer
+          key={idx}
+          form="rect"
+          intensity={bar.intensity}
+          color={bar.color}
+          scale={bar.scale}
+          position={bar.pos}
+          rotation={bar.rot}
+        />
+      ))}
+      {/* Signature Neon Magenta & Violet Event Rim Ribbons */}
+      <Lightformer
+        form="rect"
+        intensity={4.2}
+        color="#ff2ec4"
+        scale={[10, 2.4, 1]}
+        position={[8.5, 1.6, -2.5]}
+        target={[0, 0, 0]}
+      />
+      <Lightformer
+        form="rect"
+        intensity={4.4}
+        color="#9d4dff"
+        scale={[10, 2.6, 1]}
+        position={[-8.5, 1.8, -2.2]}
+        target={[0, 0, 0]}
+      />
+      <Lightformer
+        form="ring"
         intensity={2.4}
-        color="#f5f8ff"
-        scale={[10, 6, 1]}
-        position={[0, 6, 4]}
-        target={[0, 0, 0]}
-      />
-      <Lightformer
-        form="rect"
-        intensity={3.2}
-        color="#ffffff"
-        scale={[6, 12, 1]}
-        position={[7, 2, 4]}
-        target={[0, 0, 0]}
-      />
-      <Lightformer
-        form="rect"
-        intensity={2.2}
-        color="#e4ecff"
-        scale={[6, 12, 1]}
-        position={[-7, 2, 3]}
-        target={[0, 0, 0]}
-      />
-      <Lightformer
-        form="rect"
-        intensity={1.6}
-        color="#bf56ff"
-        scale={[8, 4, 1]}
-        position={[-5, 1, -6]}
-        target={[0, 0, 0]}
-      />
-      <Lightformer
-        form="rect"
-        intensity={1.4}
-        color="#4f6eff"
-        scale={[8, 4, 1]}
-        position={[5, -1, -6]}
+        color="#ff66d9"
+        scale={[5, 5, 1]}
+        position={[0, 2.8, -9]}
         target={[0, 0, 0]}
       />
     </Environment>
@@ -1200,8 +1226,11 @@ const VisionBox3DStage = React.memo(function VisionBox3DStage({
               toneMappingExposure: 0.96,
             }}
           >
-            <ambientLight intensity={0.08} color="#DCE2EE" />
-            <hemisphereLight args={['#E0E6F2', '#262C38', 0.12]} />
+            <ambientLight intensity={0.14} color="#DCE2EE" />
+            <hemisphereLight args={['#E6ECFA', '#D6E0F2', 0.48]} />
+
+            {/* Upward floor bounce fill so the top ceiling inside VisionBox stays bright and airy */}
+            <directionalLight position={[0.2, -3.4, 3.6]} intensity={0.85} color="#EEF3FF" />
 
             {/* Studio Key Light (dominant shadowed directional source for rich internal & sculpture shadows) */}
             <directionalLight
