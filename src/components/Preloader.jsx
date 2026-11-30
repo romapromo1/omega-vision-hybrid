@@ -6,17 +6,6 @@ export default function Preloader({ onComplete }) {
   const [visible, setVisible] = useState(true);
 
   useEffect(() => {
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-
-    if (prefersReduced) {
-      setProgress(100);
-      setVisible(false);
-      onComplete?.();
-      return undefined;
-    }
-
     const MIN_DURATION_MS = 1600;
     const HOLD_AT_100_MS = 140;
     const startedAt = performance.now();

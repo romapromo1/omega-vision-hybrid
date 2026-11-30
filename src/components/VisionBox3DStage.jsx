@@ -1106,8 +1106,11 @@ const VisionBox3DStage = React.memo(function VisionBox3DStage({
     loadVisionBoxGLB().catch(() => {});
   }, []);
 
-  // Track mouse & mobile touch across window to feed grazing cursor reflections when pointer lights up fluid nearby
+  // Track mouse, mobile touch & mobile gyroscope across window to drive 3D parallax & rim reflections
   useEffect(() => {
+    let baseBeta = null;
+    let iosPermRequested = false;
+
     const updateFromClient = (clientX, clientY) => {
       const rect = stageRef.current?.getBoundingClientRect();
       if (!rect) return;
@@ -1123,19 +1126,48 @@ const VisionBox3DStage = React.memo(function VisionBox3DStage({
       }
     };
 
+    const onDeviceOrientation = (e) => {
+      if (typeof e.gamma !== 'number' || typeof e.beta !== 'number') return;
+      if (baseBeta === null) baseBeta = e.beta;
+      // Inverted horizontal parity matching fullscreen Holobox: turning phone left opens left side of scene
+      pointerStateRef.current.nx = THREE.MathUtils.clamp(-e.gamma / 22, -1.2, 1.2);
+      pointerStateRef.current.ny = THREE.MathUtils.clamp(-(e.beta - baseBeta) / 24, -1.0, 1.0);
+      pointerStateRef.current.energy = Math.max(pointerStateRef.current.energy, 0.7);
+    };
+
+    const maybeRequestIosGyro = () => {
+      if (iosPermRequested) return;
+      if (
+        typeof DeviceOrientationEvent !== 'undefined' &&
+        typeof DeviceOrientationEvent.requestPermission === 'function'
+      ) {
+        iosPermRequested = true;
+        DeviceOrientationEvent.requestPermission().catch(() => {});
+      }
+    };
+
     const onMouseMove = (e) => updateFromClient(e.clientX, e.clientY);
+    const onTouchStart = (e) => {
+      maybeRequestIosGyro();
+      const t = e.touches?.[0];
+      if (t) updateFromClient(t.clientX, t.clientY);
+    };
     const onTouchMove = (e) => {
       const t = e.touches?.[0];
       if (t) updateFromClient(t.clientX, t.clientY);
     };
 
     window.addEventListener('mousemove', onMouseMove, { passive: true });
+    window.addEventListener('touchstart', onTouchStart, { passive: true });
     window.addEventListener('touchmove', onTouchMove, { passive: true });
-    window.addEventListener('touchstart', onTouchMove, { passive: true });
+    window.addEventListener('pointerdown', maybeRequestIosGyro, { passive: true });
+    window.addEventListener('deviceorientation', onDeviceOrientation, { passive: true });
     return () => {
       window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('touchstart', onTouchStart);
       window.removeEventListener('touchmove', onTouchMove);
-      window.removeEventListener('touchstart', onTouchMove);
+      window.removeEventListener('pointerdown', maybeRequestIosGyro);
+      window.removeEventListener('deviceorientation', onDeviceOrientation);
     };
   }, []);
 
@@ -1282,28 +1314,28 @@ const VisionBox3DStage = React.memo(function VisionBox3DStage({
             : 'mt-3 gap-2.5'
         } ${isZoomingOrOpen ? '!opacity-0 !pointer-events-none' : ''}`}
       >
-        {/* Top Row: Интерактивная механика (active indicator + clickable scrollable dropdown) */}
+        {/* Top Row: Интерактивная механика (strict single-line on smartphones) */}
         <div
           ref={dropdownRef}
-          className={`relative flex flex-wrap items-center ${
+          className={`relative flex items-center ${
             compact ? 'justify-center' : 'justify-center lg:justify-start'
-          } gap-2`}
+          } max-w-[96vw]`}
         >
           <button
             type="button"
             onClick={() => setDropdownOpen((v) => !v)}
-            className="btn-press group flex items-center gap-2 rounded-full border border-white/20 bg-white/[0.06] px-3.5 py-1.5 backdrop-blur-xl transition-all hover:border-[#BF56FF] hover:bg-[#BF56FF]/15"
+            className="btn-press group flex max-w-full items-center gap-1.5 sm:gap-2 whitespace-nowrap rounded-full border border-white/20 bg-white/[0.06] px-2.5 sm:px-3.5 py-1.5 backdrop-blur-xl transition-all hover:border-[#BF56FF] hover:bg-[#BF56FF]/15"
             aria-expanded={dropdownOpen}
             aria-haspopup="listbox"
           >
-            <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#828282] group-hover:text-white transition-colors">
+            <span className="font-mono text-[8.5px] sm:text-[10px] uppercase tracking-[0.06em] sm:tracking-[0.14em] text-[#828282] group-hover:text-white transition-colors">
               Интерактивная механика:
             </span>
-            <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-black">
+            <span className="shrink-0 whitespace-nowrap rounded-full bg-white px-2 sm:px-2.5 py-0.5 text-[10px] sm:text-[11px] font-bold text-black">
               {activeMechanic.shortTitle}
             </span>
             <ChevronDown
-              className={`h-3.5 w-3.5 text-white/80 transition-transform duration-200 ${
+              className={`h-3 w-3 sm:h-3.5 sm:w-3.5 shrink-0 text-white/80 transition-transform duration-200 ${
                 dropdownOpen ? 'rotate-180' : ''
               }`}
             />
@@ -1352,13 +1384,13 @@ const VisionBox3DStage = React.memo(function VisionBox3DStage({
           )}
         </div>
 
-        {/* Bottom Row: Корпус */}
+        {/* Bottom Row: Корпус (compact single-line layout on smartphones) */}
         <div
-          className={`flex flex-wrap items-center ${
+          className={`flex flex-nowrap items-center whitespace-nowrap max-w-[96vw] overflow-x-auto ${
             compact ? 'justify-center' : 'justify-center lg:justify-start'
-          } gap-2`}
+          } gap-1 sm:gap-2`}
         >
-          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#828282] mr-1">
+          <span className="shrink-0 font-mono text-[8.5px] sm:text-[10px] uppercase tracking-[0.06em] sm:tracking-[0.14em] text-[#828282] mr-0.5 sm:mr-1">
             Корпус:
           </span>
           {Object.entries(FINISH_PRESETS).map(([key, item]) => (
@@ -1366,7 +1398,7 @@ const VisionBox3DStage = React.memo(function VisionBox3DStage({
               key={key}
               type="button"
               onClick={() => setFinish(key)}
-              className={`btn-press rounded-full px-3 py-1 text-[11px] font-medium transition-colors ${
+              className={`btn-press shrink-0 whitespace-nowrap rounded-full px-2 sm:px-3 py-1 text-[10px] sm:text-[11px] font-medium transition-colors ${
                 finish === key
                   ? 'border border-[#BF56FF] bg-[#BF56FF]/20 text-white'
                   : 'border border-white/15 bg-white/5 text-[#828282] hover:text-white'

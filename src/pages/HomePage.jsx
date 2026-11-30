@@ -189,9 +189,9 @@ const HomePage = React.memo(function HomePage({ onNavigate, onPlayReel, onSelect
   const [worksView, setWorksView] = useState('grid'); // 'grid' | 'carousel'
 
   useLayoutEffect(() => {
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (typeof window !== 'undefined' && 'scrollRestoration' in window.history && !window.location.hash) {
+      window.history.scrollRestoration = 'manual';
+    }
 
     const getHeroLayout = () => {
       const vw = window.innerWidth || 1440;
@@ -338,11 +338,6 @@ const HomePage = React.memo(function HomePage({ onNavigate, onPlayReel, onSelect
           .set(heroVbControlsRef.current, { pointerEvents: 'auto' }, 1.3);
       }
     };
-
-    if (prefersReduced) {
-      setHeroImmediate(1);
-      return undefined;
-    }
 
     // If page mounts already scrolled down (anchor / restore), jump straight to revealed state
     setHeroImmediate(window.scrollY > 40 ? 1 : 0);

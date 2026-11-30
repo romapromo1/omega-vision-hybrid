@@ -425,7 +425,8 @@ export function createHoloboxParallaxTracker({ damp = 7.5 } = {}) {
     if (typeof e.gamma !== 'number' || typeof e.beta !== 'number') return;
     if (state.baselineBeta === null) state.baselineBeta = e.beta;
     state.hasGyro = true;
-    state.gyroX = THREE.MathUtils.clamp(e.gamma / 24, -1, 1);
+    // Inverted horizontal parity: turning phone left makes scene reveal more of its left side
+    state.gyroX = -THREE.MathUtils.clamp(e.gamma / 24, -1, 1);
     state.gyroY = THREE.MathUtils.clamp((e.beta - state.baselineBeta) / 24, -1, 1);
   };
 
