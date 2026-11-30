@@ -64,14 +64,14 @@ export default function Navbar({
       {/* Separate blurred background layer so child dropdowns keep independent backdrop-filter blur */}
       <div aria-hidden="true" className="glass-nav pointer-events-none absolute inset-0" />
       <div className="relative mx-auto flex max-w-[90rem] items-center justify-between px-5 py-4 md:px-10 md:py-5">
-        {/* Left: Omega Vision SVG Logo (hidden while centered Hero logo is in view) */}
+        {/* Left: Omega Vision SVG Logo (descends into top-left corner as Hero words exit left/right) */}
         <button
           type="button"
           onClick={() => onNavigate('home')}
-          className={`flex items-center gap-3 transition-all duration-300 hover:opacity-80 btn-press ${
+          className={`flex items-center gap-3 transition-[opacity,transform] duration-[850ms] ease-[cubic-bezier(0.22,1,0.36,1)] btn-press ${
             showLogo
               ? 'pointer-events-auto opacity-100 translate-y-0'
-              : 'pointer-events-none opacity-0 -translate-y-1'
+              : 'pointer-events-none opacity-0 -translate-y-6'
           }`}
           aria-hidden={!showLogo}
           tabIndex={showLogo ? 0 : -1}
@@ -80,7 +80,7 @@ export default function Navbar({
           <img
             src="./assets/omega-vision-logo.svg"
             alt="Omega Vision"
-            className="h-7 md:h-8 w-auto brightness-0 invert"
+            className="h-7 md:h-8 w-auto brightness-0 invert transition-opacity duration-200 hover:opacity-80"
           />
         </button>
 

@@ -1,8 +1,13 @@
-import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { ContactShadows, Environment, OrbitControls } from '@react-three/drei';
+import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
+import { VISION_MECHANICS, getMechanicById } from '../data/visionMechanics';
+import ImmersiveMechanicModal from './ImmersiveMechanicModal';
 
 export class WebGLErrorBoundary extends React.Component {
   constructor(props) {
@@ -62,7 +67,7 @@ const FINISH_PRESETS = {
       envMapIntensity: 2.0,
     },
     grilleColor: '#171921',
-    seal: { color: '#0C0D12', metalness: 0.1, roughness: 0.55, envMapIntensity: 0.5 },
+    seal: { color: '#0C0D12', metalness: 0.08, roughness: 0.65, envMapIntensity: 0.25 },
     nickel: { color: '#D6DCE6', metalness: 0.92, roughness: 0.18, envMapIntensity: 2.1 },
   },
   titanium: {
@@ -76,7 +81,7 @@ const FINISH_PRESETS = {
       envMapIntensity: 2.0,
     },
     grilleColor: '#565C68',
-    seal: { color: '#14161A', metalness: 0.12, roughness: 0.5, envMapIntensity: 0.5 },
+    seal: { color: '#14161A', metalness: 0.1, roughness: 0.62, envMapIntensity: 0.25 },
     nickel: { color: '#E2E8F0', metalness: 0.92, roughness: 0.16, envMapIntensity: 2.2 },
   },
   chrome: {
@@ -90,7 +95,7 @@ const FINISH_PRESETS = {
       envMapIntensity: 2.1,
     },
     grilleColor: '#7C8492',
-    seal: { color: '#141518', metalness: 0.15, roughness: 0.45, envMapIntensity: 0.6 },
+    seal: { color: '#141518', metalness: 0.12, roughness: 0.55, envMapIntensity: 0.3 },
     nickel: { color: '#FFFFFF', metalness: 0.98, roughness: 0.1, envMapIntensity: 2.3 },
   },
   porcelain: {
@@ -104,16 +109,10 @@ const FINISH_PRESETS = {
       envMapIntensity: 1.65,
     },
     grilleColor: '#8D929C',
-    seal: { color: '#181A1F', metalness: 0.08, roughness: 0.52, envMapIntensity: 0.5 },
+    seal: { color: '#181A1F', metalness: 0.06, roughness: 0.62, envMapIntensity: 0.25 },
     nickel: { color: '#9BA3AE', metalness: 0.88, roughness: 0.22, envMapIntensity: 2.0 },
   },
 };
-
-const OBJECT_PRESETS = [
-  { id: 'sculpture', label: 'Скульптура 3D' },
-  { id: 'crystal', label: 'Кристалл' },
-  { id: 'gyro', label: 'Гироскоп' },
-];
 
 const CURSOR_RIM_PALETTE = [
   new THREE.Color('#4F05FF'),
@@ -173,8 +172,284 @@ function applyCursorGrazingRimShader(material, sharedUniforms) {
   };
 }
 
+let cachedSaveDecorFbx = null;
+let cachedSaveDecorPromise = null;
+
+function loadPreviewSaveFBX() {
+  if (cachedSaveDecorFbx) return Promise.resolve(cachedSaveDecorFbx);
+  if (cachedSaveDecorPromise) return cachedSaveDecorPromise;
+  cachedSaveDecorPromise = new FBXLoader()
+    .loadAsync('./showcase/yandex-saves/3d/save2.fbx')
+    .then((fbx) => {
+      cachedSaveDecorFbx = fbx;
+      return fbx;
+    });
+  return cachedSaveDecorPromise;
+}
+
+function loadSvgImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = src;
+  });
+}
+
+// Authentic Yandex Saves preview directly inside the small 3D VisionBox model:
+// Real floating save2.fbx 3D models inside the curved CAD chamber + transparent real campaign SVGs + clickable «НАЧАТЬ» pill
+function YandexSavesInBoxPreview({ onStartClick }) {
+  const leftAnchorRef = useRef(null);
+  const rightAnchorRef = useRef(null);
+  const btnMeshRef = useRef(null);
+  const [btnHovered, setBtnHovered] = useState(false);
+  const [fontsReady, setFontsReady] = useState(false);
+  const [saveModels, setSaveModels] = useState(null);
+  const [overlayTex, setOverlayTex] = useState(null);
+
+  useEffect(() => {
+    let alive = true;
+    if (typeof document !== 'undefined' && document.fonts?.load) {
+      document.fonts
+        .load('900 54px "YS Text Cond"')
+        .then(() => {
+          if (alive) setFontsReady(true);
+        })
+        .catch(() => {});
+    }
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // Load real 3D save2.fbx assets & clone left + right emblems matching full-screen proportions
+  useEffect(() => {
+    let alive = true;
+    loadPreviewSaveFBX()
+      .then((tpl) => {
+        if (!alive) return;
+        const box = new THREE.Box3().setFromObject(tpl);
+        const size = box.getSize(new THREE.Vector3());
+        const center = box.getCenter(new THREE.Vector3());
+        const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+
+        const buildSave = (targetSize) => {
+          const wrap = new THREE.Group();
+          const model = tpl.clone(true);
+          const sc = targetSize / maxDim;
+          model.scale.setScalar(sc);
+          model.position.copy(center).multiplyScalar(-sc);
+          model.traverse((ch) => {
+            if (ch.isMesh) {
+              ch.castShadow = true;
+              ch.receiveShadow = false;
+              ch.material = new THREE.MeshStandardMaterial({
+                color: 0x716cff,
+                emissive: 0x2f2d66,
+                roughness: 0.36,
+                metalness: 0.14,
+              });
+            }
+          });
+          wrap.add(model);
+          return wrap;
+        };
+
+        setSaveModels({
+          left: buildSave(0.36),
+          right: buildSave(0.28),
+        });
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // Render exact transparent SVG overlay layer (upper.svg, 123321.svg, lower.svg)
+  useEffect(() => {
+    let alive = true;
+    let createdTex = null;
+    Promise.all([
+      loadSvgImage('./showcase/yandex-saves/images/upper.svg'),
+      loadSvgImage('./showcase/yandex-saves/123321.svg'),
+      loadSvgImage('./showcase/yandex-saves/images/lower.svg'),
+    ])
+      .then(([upperImg, sloganImg, lowerImg]) => {
+        if (!alive || typeof document === 'undefined') return;
+        const w = 1024;
+        const h = 1820;
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        const ctx = c.getContext('2d');
+        if (!ctx) return;
+
+        ctx.clearRect(0, 0, w, h);
+
+        const drawCentered = (img, maxW, maxH, yCenter) => {
+          const iw = img.naturalWidth || maxW;
+          const ih = img.naturalHeight || maxH;
+          const s = Math.min(maxW / iw, maxH / ih);
+          const dw = iw * s;
+          const dh = ih * s;
+          ctx.drawImage(img, (w - dw) * 0.5, yCenter - dh * 0.5, dw, dh);
+        };
+
+        drawCentered(upperImg, w * 0.72, 220, 225);
+        drawCentered(sloganImg, w * 0.88, 220, 740);
+        drawCentered(lowerImg, w * 0.66, 150, 1580);
+
+        createdTex = new THREE.CanvasTexture(c);
+        createdTex.colorSpace = THREE.SRGBColorSpace;
+        createdTex.generateMipmaps = true;
+        createdTex.minFilter = THREE.LinearMipmapLinearFilter;
+        createdTex.magFilter = THREE.LinearFilter;
+        createdTex.anisotropy = 8;
+        createdTex.needsUpdate = true;
+        setOverlayTex(createdTex);
+      })
+      .catch(() => {});
+
+    return () => {
+      alive = false;
+      createdTex?.dispose();
+    };
+  }, []);
+
+  const btnTex = useMemo(() => {
+    if (typeof document === 'undefined') return null;
+    const w = 480;
+    const h = 152;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d');
+    if (!ctx) return null;
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = btnHovered ? '#DDFF68' : '#C5DFFC';
+    ctx.strokeStyle = btnHovered ? '#DDFF68' : '#080245';
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.roundRect(10, 10, w - 20, h - 20, 66);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = btnHovered ? '#716CFF' : '#080245';
+    ctx.font = '900 54px "YS Text Cond", "Onest", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('НАЧАТЬ', w / 2, h / 2 + 3);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    tex.needsUpdate = true;
+    return tex;
+  }, [btnHovered, fontsReady]);
+
+  useEffect(() => () => btnTex?.dispose(), [btnTex]);
+  useEffect(() => {
+    return () => {
+      document.body.style.cursor = '';
+    };
+  }, []);
+
+  useFrame((state) => {
+    const t = state.clock.elapsedTime * 1.25;
+    if (leftAnchorRef.current) {
+      leftAnchorRef.current.position.set(
+        -0.27 + Math.sin(t * 0.73) * 0.016,
+        0.72 + Math.sin(t) * 0.032,
+        0.04 + Math.cos(t * 0.6) * 0.018
+      );
+      leftAnchorRef.current.rotation.set(
+        Math.sin(t * 0.67) * 0.05,
+        Math.cos(t * 0.53) * 0.07,
+        Math.sin(t * 0.79) * 0.04
+      );
+    }
+    if (rightAnchorRef.current) {
+      const w = t + 0.85;
+      rightAnchorRef.current.position.set(
+        0.29 + Math.sin(w * 0.73) * 0.016,
+        0.61 + Math.sin(w) * 0.032,
+        -0.02 + Math.cos(w * 0.6) * 0.018
+      );
+      rightAnchorRef.current.rotation.set(
+        Math.sin(w * 0.67) * 0.05,
+        Math.cos(w * 0.53) * 0.07,
+        Math.sin(w * 0.79) * 0.04
+      );
+    }
+    if (btnMeshRef.current) {
+      const targetScale = btnHovered ? 1.08 : 1.0 + Math.sin(state.clock.elapsedTime * 3.0) * 0.022;
+      btnMeshRef.current.scale.setScalar(
+        THREE.MathUtils.lerp(btnMeshRef.current.scale.x, targetScale, 0.18)
+      );
+    }
+  });
+
+  return (
+    <group>
+      {/* Real Floating 3D save2.fbx Models Inside the Curved VisionBox Chamber Casting Real Shadows */}
+      {saveModels && (
+        <>
+          <group ref={leftAnchorRef} position={[-0.27, 0.72, 0.04]}>
+            <primitive object={saveModels.left} />
+          </group>
+          <group ref={rightAnchorRef} position={[0.29, 0.61, -0.02]}>
+            <primitive object={saveModels.right} />
+          </group>
+        </>
+      )}
+
+      {/* Transparent Vector Campaign SVG Layer at Front Display Glass Plane */}
+      {overlayTex && (
+        <mesh position={[0, 1.072, 0.242]} renderOrder={4}>
+          <planeGeometry args={[1.05, 1.84]} />
+          <meshBasicMaterial map={overlayTex} transparent depthWrite={false} />
+        </mesh>
+      )}
+
+      {/* Interactive Clickable «НАЧАТЬ» Pill Button Directly on the 3D VisionBox */}
+      {btnTex && (
+        <mesh
+          ref={btnMeshRef}
+          position={[0, 1.01, 0.254]}
+          renderOrder={5}
+          onPointerOver={(e) => {
+            e.stopPropagation();
+            setBtnHovered(true);
+            document.body.style.cursor = 'pointer';
+          }}
+          onPointerOut={(e) => {
+            e.stopPropagation();
+            setBtnHovered(false);
+            document.body.style.cursor = '';
+          }}
+          onClick={(e) => {
+            e.stopPropagation();
+            document.body.style.cursor = '';
+            if (
+              typeof DeviceOrientationEvent !== 'undefined' &&
+              typeof DeviceOrientationEvent.requestPermission === 'function'
+            ) {
+              DeviceOrientationEvent.requestPermission().catch(() => {});
+            }
+            onStartClick?.();
+          }}
+        >
+          <planeGeometry args={[0.48, 0.152]} />
+          <meshBasicMaterial map={btnTex} transparent depthWrite={false} />
+        </mesh>
+      )}
+    </group>
+  );
+}
+
 // Max bounding radius strictly <= 0.205m centered at Z = +0.07 so it stays >= 10cm ahead of Z = -0.239 back wall
-function InnerFloatingObject({ mode = 'sculpture' }) {
+function InnerFloatingObject({ mode = 'sculpture', onStartInteractive }) {
   const rootRef = useRef(null);
   const ring1Ref = useRef(null);
   const ring2Ref = useRef(null);
@@ -196,6 +471,10 @@ function InnerFloatingObject({ mode = 'sculpture' }) {
       ring2Ref.current.rotation.z = Math.sin(t * 0.7) * 0.55;
     }
   });
+
+  if (mode === 'yandex-saves') {
+    return <YandexSavesInBoxPreview onStartClick={onStartInteractive} />;
+  }
 
   return (
     <group ref={rootRef} position={[0, 1.08, 0.07]}>
@@ -289,12 +568,115 @@ function InnerFloatingObject({ mode = 'sculpture' }) {
           </mesh>
         </>
       )}
+
+      {mode === 'holo-portal' && (
+        <>
+          <mesh castShadow>
+            <sphereGeometry args={[0.085, 24, 24]} />
+            <meshPhysicalMaterial
+              color="#00E5FF"
+              emissive="#2400FF"
+              emissiveIntensity={0.45}
+              metalness={0.78}
+              roughness={0.1}
+              clearcoat={1}
+            />
+          </mesh>
+          <mesh ref={ring1Ref} castShadow>
+            <torusGeometry args={[0.145, 0.016, 16, 64]} />
+            <meshStandardMaterial color="#2400FF" emissive="#4F05FF" emissiveIntensity={0.5} metalness={0.88} roughness={0.14} />
+          </mesh>
+          <mesh ref={ring2Ref} rotation={[Math.PI / 3, 0, Math.PI / 5]} castShadow>
+            <torusGeometry args={[0.195, 0.012, 16, 64]} />
+            <meshStandardMaterial color="#E300C6" emissive="#E300C6" emissiveIntensity={0.42} metalness={0.88} roughness={0.16} />
+          </mesh>
+        </>
+      )}
+
+      {mode === 'ai-sphere' && (
+        <>
+          <mesh castShadow>
+            <icosahedronGeometry args={[0.135, 1]} />
+            <meshPhysicalMaterial
+              color="#BF56FF"
+              emissive="#3A0678"
+              emissiveIntensity={0.28}
+              metalness={0.9}
+              roughness={0.12}
+              clearcoat={1}
+            />
+          </mesh>
+          <mesh>
+            <icosahedronGeometry args={[0.175, 1]} />
+            <meshStandardMaterial color="#DDFF68" emissive="#88BA14" emissiveIntensity={0.4} wireframe />
+          </mesh>
+          <mesh ref={ring1Ref} rotation={[Math.PI / 2.2, 0.4, 0]} castShadow>
+            <torusGeometry args={[0.205, 0.008, 12, 64]} />
+            <meshStandardMaterial color="#716CFF" emissive="#716CFF" emissiveIntensity={0.35} metalness={0.86} roughness={0.18} />
+          </mesh>
+        </>
+      )}
     </group>
   );
 }
 
-function VisionBoxModel({ finish = 'obsidian', objectMode = 'sculpture', pointerStateRef }) {
+function createSpeakerGrilleTexture() {
+  if (typeof document === 'undefined') return null;
+  const w = 512;
+  const h = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.clearRect(0, 0, w, h);
+  const cols = 30;
+  const rows = 8;
+  const cellW = w / cols;
+  const cellH = h / rows;
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const cx = (c + (r % 2 === 0 ? 0.5 : 1.0)) * cellW;
+      const cy = (r + 0.5) * cellH;
+      if (cx > w - cellW * 0.3) continue;
+      const rad = Math.min(cellW, cellH) * 0.27;
+      const grad = ctx.createRadialGradient(cx, cy, rad * 0.15, cx, cy, rad * 1.15);
+      grad.addColorStop(0, 'rgba(6, 7, 10, 0.95)');
+      grad.addColorStop(0.75, 'rgba(10, 11, 16, 0.85)');
+      grad.addColorStop(1, 'rgba(10, 11, 16, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rad * 1.15, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function VisionBoxModel({
+  finish = 'obsidian',
+  objectMode = 'sculpture',
+  pointerStateRef,
+  tiltOnly = false,
+  modelScaleRef = null,
+  zoomProgressRef = null,
+  onStartInteractive = null,
+}) {
   const [sourceScene, setSourceScene] = useState(() => cachedGltf);
+  const tiltGroupRef = useRef(null);
+  const speakerTex = useMemo(() => createSpeakerGrilleTexture(), []);
+
+  useEffect(() => () => speakerTex?.dispose(), [speakerTex]);
 
   const cursorUniforms = useMemo(
     () => ({
@@ -321,6 +703,7 @@ function VisionBoxModel({ finish = 'obsidian', objectMode = 'sculpture', pointer
   }, [sourceScene]);
 
   const preset = FINISH_PRESETS[finish] || FINISH_PRESETS.obsidian;
+  const chamberMatRef = useRef(null);
 
   const clonedRoot = useMemo(() => {
     if (!sourceScene) return null;
@@ -328,14 +711,6 @@ function VisionBoxModel({ finish = 'obsidian', objectMode = 'sculpture', pointer
 
     const housingMat = new THREE.MeshPhysicalMaterial(preset.housing);
     applyCursorGrazingRimShader(housingMat, cursorUniforms);
-
-    // Matte anti-aliasing finish for fine perforated speaker/vent grilles so rotation never causes moire shimmer
-    const grilleMat = new THREE.MeshStandardMaterial({
-      color: preset.grilleColor,
-      metalness: 0.12,
-      roughness: 0.78,
-      envMapIntensity: 0.25,
-    });
 
     const whiteChamberMat = new THREE.MeshStandardMaterial({
       color: '#A8B0BE',
@@ -346,6 +721,7 @@ function VisionBoxModel({ finish = 'obsidian', objectMode = 'sculpture', pointer
       envMapIntensity: 0.08,
       side: THREE.DoubleSide,
     });
+    chamberMatRef.current = whiteChamberMat;
     const recessShadowMat = new THREE.MeshStandardMaterial({
       color: '#111318',
       metalness: 0.15,
@@ -366,21 +742,21 @@ function VisionBoxModel({ finish = 'obsidian', objectMode = 'sculpture', pointer
       if (child.isMesh) {
         const matName = child.material?.name || '';
         const objName = child.name || '';
+        // Hide front cover glass AND high-frequency sub-pixel lattice grilles (replaced below by mipmapped acoustic decals with zero shimmer)
         if (
           matName.includes('Anti-reflective front glazing') ||
-          objName.includes('Optical cover glass')
+          objName.includes('Optical cover glass') ||
+          objName.includes('perforated grille')
         ) {
           child.visible = false;
           return;
         }
 
+        // Only inner white cyclorama receives shadows (eliminates shadow-map stair-step teeth along frame bevels)
         child.castShadow = false;
-        child.receiveShadow = true;
+        child.receiveShadow = matName.includes('Cool satin light chamber');
 
-        // Assign matte grille material to micro-perforated grilles to eliminate moire shimmer while rotating
-        if (objName.includes('perforated grille')) {
-          child.material = grilleMat;
-        } else if (matName.includes('Warm porcelain')) {
+        if (matName.includes('Warm porcelain')) {
           child.material = housingMat;
         } else if (matName.includes('Cool satin light chamber')) {
           child.material = whiteChamberMat;
@@ -424,27 +800,106 @@ function VisionBoxModel({ finish = 'obsidian', objectMode = 'sculpture', pointer
     cursorUniforms.uCursorColor.value
       .copy(CURSOR_RIM_PALETTE[cIdx])
       .lerp(CURSOR_RIM_PALETTE[cNext], blend);
+
+    if (chamberMatRef.current) {
+      if (objectMode === 'yandex-saves') {
+        chamberMatRef.current.color.setHex(0xd4e6fd);
+        chamberMatRef.current.emissive.setHex(0x2a4580);
+        chamberMatRef.current.emissiveIntensity = 0.08;
+      } else {
+        chamberMatRef.current.color.setHex(0xbcc4d2);
+        chamberMatRef.current.emissive.setHex(0x000000);
+        chamberMatRef.current.emissiveIntensity = 0;
+      }
+    }
+
+    const zoomT = zoomProgressRef?.current ?? 0;
+
+    // Smoothly orient toward cursor in Hero tiltOnly mode so outer side faces appear clearly on parallax
+    if (tiltOnly && tiltGroupRef.current) {
+      const targetRotY = zoomT > 0 ? 0 : THREE.MathUtils.clamp(ps.nx * 0.28, -0.34, 0.34);
+      const targetRotX = zoomT > 0 ? 0 : THREE.MathUtils.clamp(-ps.ny * 0.08, -0.1, 0.1);
+      tiltGroupRef.current.rotation.y = THREE.MathUtils.lerp(
+        tiltGroupRef.current.rotation.y,
+        targetRotY,
+        Math.min(1, dt * (zoomT > 0 ? 11.0 : 4.5))
+      );
+      tiltGroupRef.current.rotation.x = THREE.MathUtils.lerp(
+        tiltGroupRef.current.rotation.x,
+        targetRotX,
+        Math.min(1, dt * (zoomT > 0 ? 11.0 : 4.5))
+      );
+    }
+
+    if (tiltGroupRef.current) {
+      const baseS = modelScaleRef?.current ? (modelScaleRef.current.value ?? 1) : 1;
+      // Smoothly scale up and drive VisionBox forward toward viewer as interactive zoom kicks in
+      tiltGroupRef.current.scale.setScalar(baseS * (1 + 1.55 * zoomT));
+      tiltGroupRef.current.position.z = (tiltOnly ? 3.2 : 1.45) * zoomT;
+    }
   });
 
   return (
-    <group position={[0, -1.1, 0]} scale={1}>
-      {clonedRoot ? (
-        <primitive object={clonedRoot} />
-      ) : (
-        <group>
-          <mesh position={[0, 1.1, 0]} receiveShadow>
-            <boxGeometry args={[1.28, 2.2, 0.56]} />
-            <meshPhysicalMaterial {...preset.housing} />
-          </mesh>
-          <mesh position={[0, 1.1, 0.06]} receiveShadow>
-            <boxGeometry args={[1.08, 1.88, 0.48]} />
-            <meshStandardMaterial color="#A8B0BE" roughness={0.88} />
-          </mesh>
-        </group>
-      )}
+    <group ref={tiltGroupRef}>
+      <group position={[0, -1.1, 0]} scale={1}>
+        {clonedRoot ? (
+          <primitive object={clonedRoot} />
+        ) : (
+          <group>
+            <mesh position={[0, 1.1, 0]} receiveShadow>
+              <boxGeometry args={[1.28, 2.2, 0.56]} />
+              <meshPhysicalMaterial {...preset.housing} />
+            </mesh>
+            <mesh position={[0, 1.1, 0.06]} receiveShadow>
+              <boxGeometry args={[1.08, 1.88, 0.48]} />
+              <meshStandardMaterial color="#A8B0BE" roughness={0.88} />
+            </mesh>
+          </group>
+        )}
 
-      {/* Volumetric 3D Object Centered Safely Inside Pearl Cyclorama */}
-      <InnerFloatingObject mode={objectMode} />
+        {/* Rear vent grilles only (front speaker lattices come cleanly from the original CAD mesh without extra dots) */}
+        {speakerTex && (
+          <group>
+            {/* Rear top & bottom vent grilles */}
+            <mesh position={[0, 2.085, -0.2968]} rotation={[0, Math.PI, 0]}>
+              <planeGeometry args={[0.88, 0.09]} />
+              <meshStandardMaterial
+                map={speakerTex}
+                transparent
+                roughness={0.85}
+                metalness={0.05}
+                polygonOffset
+                polygonOffsetFactor={-1}
+              />
+            </mesh>
+            <mesh position={[-0.32, 0.112, -0.3025]} rotation={[0, Math.PI, 0]}>
+              <planeGeometry args={[0.3, 0.068]} />
+              <meshStandardMaterial
+                map={speakerTex}
+                transparent
+                roughness={0.85}
+                metalness={0.05}
+                polygonOffset
+                polygonOffsetFactor={-1}
+              />
+            </mesh>
+            <mesh position={[0.32, 0.112, -0.3025]} rotation={[0, Math.PI, 0]}>
+              <planeGeometry args={[0.3, 0.068]} />
+              <meshStandardMaterial
+                map={speakerTex}
+                transparent
+                roughness={0.85}
+                metalness={0.05}
+                polygonOffset
+                polygonOffsetFactor={-1}
+              />
+            </mesh>
+          </group>
+        )}
+
+        {/* Volumetric 3D Object Centered Safely Inside Pearl Cyclorama */}
+        <InnerFloatingObject mode={objectMode} onStartInteractive={onStartInteractive} />
+      </group>
     </group>
   );
 }
@@ -534,14 +989,122 @@ function ArchitecturalHDRStudio() {
   return <Environment map={hdrTex} />;
 }
 
-export default function VisionBox3DStage() {
+const VisionBox3DStage = React.memo(function VisionBox3DStage({
+  compact = false,
+  tiltOnly = false,
+  controlsRef = null,
+  modelScaleRef = null,
+}) {
   const [finish, setFinish] = useState('obsidian');
-  const [objectMode, setObjectMode] = useState('sculpture');
+  const [mechanicId, setMechanicId] = useState('sculpture');
+  const [lastObjectMode, setLastObjectMode] = useState('sculpture');
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  // 'idle' | 'preview' (running inside small 3D VisionBox) | 'zooming' (driving forward & enlarging) | 'open' (full 9:16 interactive)
+  const [immersiveStage, setImmersiveStage] = useState('idle');
   const stageRef = useRef(null);
-  const pointerStateRef = useRef({ nx: -0.75, ny: 0.15, energy: 0.0 });
+  const viewportBoxRef = useRef(null);
+  const dropdownRef = useRef(null);
+  const pointerStateRef = useRef({ nx: tiltOnly ? 0.0 : -0.75, ny: tiltOnly ? 0.0 : 0.15, energy: 0.0 });
+  const zoomProgressRef = useRef(0);
+  const dwellTimerRef = useRef(null);
+  const zoomRafRef = useRef(null);
+
+  const activeMechanic = getMechanicById(mechanicId);
+
+  const cancelLaunchAnimation = useCallback(() => {
+    if (dwellTimerRef.current) {
+      clearTimeout(dwellTimerRef.current);
+      dwellTimerRef.current = null;
+    }
+    if (zoomRafRef.current) {
+      cancelAnimationFrame(zoomRafRef.current);
+      zoomRafRef.current = null;
+    }
+    zoomProgressRef.current = 0;
+    if (viewportBoxRef.current) {
+      viewportBoxRef.current.style.transform = '';
+    }
+    if (typeof document !== 'undefined') {
+      delete document.body.dataset.immersiveZooming;
+    }
+  }, []);
+
+  const startZoomTransition = useCallback(() => {
+    cancelLaunchAnimation();
+    setImmersiveStage('zooming');
+    if (typeof document !== 'undefined') {
+      document.body.dataset.immersiveZooming = 'true';
+    }
+    const startAt = performance.now();
+    const duration = 760;
+
+    const tickZoom = (now) => {
+      const raw = Math.min(1, (now - startAt) / duration);
+      // Cubic in-out approach
+      const eased = raw < 0.5 ? 4 * raw * raw * raw : 1 - Math.pow(-2 * raw + 2, 3) / 2;
+      zoomProgressRef.current = eased;
+      if (viewportBoxRef.current) {
+        viewportBoxRef.current.style.transform = `scale(${(1 + 0.92 * eased).toFixed(4)})`;
+      }
+      if (raw >= 1) {
+        zoomRafRef.current = null;
+        setImmersiveStage('open');
+        return;
+      }
+      zoomRafRef.current = requestAnimationFrame(tickZoom);
+    };
+    zoomRafRef.current = requestAnimationFrame(tickZoom);
+  }, [cancelLaunchAnimation]);
+
+  const selectMechanic = useCallback(
+    (nextId) => {
+      const found = getMechanicById(nextId);
+      cancelLaunchAnimation();
+      setMechanicId(found.id);
+      setDropdownOpen(false);
+
+      if (!found.fullscreen) {
+        setLastObjectMode(found.id);
+        setImmersiveStage('idle');
+        return;
+      }
+
+      // Interactive fullscreen mechanic launches live right inside small 3D VisionBox model
+      // and waits until the user explicitly presses «НАЧАТЬ» on the 3D VisionBox itself!
+      setImmersiveStage('preview');
+    },
+    [cancelLaunchAnimation]
+  );
+
+  const stepMechanic = useCallback(
+    (delta) => {
+      const idx = VISION_MECHANICS.findIndex((m) => m.id === mechanicId);
+      const safeIdx = idx >= 0 ? idx : 0;
+      const nextIdx = (safeIdx + delta + VISION_MECHANICS.length) % VISION_MECHANICS.length;
+      selectMechanic(VISION_MECHANICS[nextIdx].id);
+    },
+    [mechanicId, selectMechanic]
+  );
+
+  useEffect(() => cancelLaunchAnimation, [cancelLaunchAnimation]);
+
+  useEffect(() => {
+    const onDocClick = (e) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
+        setDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, []);
 
   const isMobile =
     typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
+  // Preload GLB once on mount so hero scroll reveal renders instantly with zero hitch
+  useEffect(() => {
+    loadVisionBoxGLB().catch(() => {});
+  }, []);
 
   // Track mouse & mobile touch across window to feed grazing cursor reflections when pointer lights up fluid nearby
   useEffect(() => {
@@ -576,56 +1139,76 @@ export default function VisionBox3DStage() {
     };
   }, []);
 
+  const isZoomingOrOpen = immersiveStage === 'zooming' || immersiveStage === 'open';
+  const showInteractiveModal = activeMechanic.fullscreen && immersiveStage === 'open';
+
   return (
     <div ref={stageRef} className="relative flex flex-col">
-      {/* Frameless Open-Space 3D Viewport (full monolith in view, rotate enabled, zoom disabled) */}
-      <div className="relative h-[520px] sm:h-[600px] lg:h-[640px] w-full">
+      {/* Frameless Open-Space 3D Viewport + Side Mechanic Arrows */}
+      <div
+        ref={viewportBoxRef}
+        style={
+          compact
+            ? { height: 'min(62.4svh, 125vw)', minHeight: '384px' }
+            : { height: 'clamp(500px, min(68svh, 115vw), 1040px)' }
+        }
+        className={`relative w-full will-change-transform transition-opacity duration-300 ${
+          immersiveStage === 'open' ? 'opacity-0 pointer-events-none' : 'opacity-100'
+        }`}
+      >
         <WebGLErrorBoundary>
           <Canvas
-            shadows="percentage"
-            dpr={isMobile ? [1, 1.5] : [1, 2]}
-            camera={{ position: [0.68, 0.18, 4.15], fov: 36 }}
+            shadows="soft"
+            dpr={isMobile ? [1.25, 1.75] : [1.5, 2]}
+            camera={{
+              position: tiltOnly ? [0.0, 0.08, 8.4] : [0.68, 0.18, 4.15],
+              fov: tiltOnly ? 21.8 : 36,
+            }}
             gl={{
               alpha: true,
               antialias: true,
               powerPreference: 'high-performance',
               toneMapping: THREE.ACESFilmicToneMapping,
-              toneMappingExposure: 0.94,
+              toneMappingExposure: 0.96,
             }}
           >
-            <ambientLight intensity={0.18} color="#DCE2EE" />
-            <hemisphereLight args={['#E0E6F2', '#444B5A', 0.24]} />
+            <ambientLight intensity={0.08} color="#DCE2EE" />
+            <hemisphereLight args={['#E0E6F2', '#262C38', 0.12]} />
 
-            {/* Studio Key Light (1024 shadow map for fast 60fps on iPhone 12) */}
+            {/* Studio Key Light (dominant shadowed directional source for rich internal & sculpture shadows) */}
             <directionalLight
-              position={[1.45, 2.15, 4.4]}
-              intensity={1.72}
+              position={[1.65, 2.4, 3.8]}
+              intensity={2.65}
               color="#FFFDFB"
               castShadow
-              shadow-mapSize={[1024, 1024]}
+              shadow-mapSize={[2048, 2048]}
               shadow-camera-near={0.5}
               shadow-camera-far={12}
-              shadow-camera-left={-1.0}
-              shadow-camera-right={1.0}
-              shadow-camera-top={1.5}
-              shadow-camera-bottom={-1.5}
-              shadow-bias={-0.0004}
-              shadow-normalBias={0.012}
-              shadow-radius={2}
+              shadow-camera-left={-1.05}
+              shadow-camera-right={1.05}
+              shadow-camera-top={1.35}
+              shadow-camera-bottom={-1.35}
+              shadow-bias={-0.00025}
+              shadow-normalBias={0.008}
+              shadow-radius={3}
             />
 
-            {/* Side/Rear Sculptural Rim Lights (Z <= 0.1) */}
-            <directionalLight position={[-4.8, 1.8, 0.1]} intensity={1.15} color="#E6EEFF" />
-            <directionalLight position={[-3.2, 3.0, -4.6]} intensity={1.45} color="#FFFFFF" />
-            <directionalLight position={[3.6, 1.5, -4.4]} intensity={1.25} color="#EBD6FF" />
+            {/* Subdued Side/Rear Sculptural Rim Lights (won't wash out inner cast shadows) */}
+            <directionalLight position={[-4.8, 1.8, -0.4]} intensity={0.52} color="#E6EEFF" />
+            <directionalLight position={[-3.2, 3.0, -4.6]} intensity={0.72} color="#FFFFFF" />
+            <directionalLight position={[3.6, 1.5, -4.4]} intensity={0.58} color="#EBD6FF" />
 
             <ArchitecturalHDRStudio />
 
             <Suspense fallback={null}>
               <VisionBoxModel
                 finish={finish}
-                objectMode={objectMode}
+                objectMode={activeMechanic.id}
                 pointerStateRef={pointerStateRef}
+                tiltOnly={tiltOnly}
+                modelScaleRef={modelScaleRef}
+                zoomProgressRef={zoomProgressRef}
+                onStartInteractive={startZoomTransition}
               />
             </Suspense>
 
@@ -633,33 +1216,148 @@ export default function VisionBox3DStage() {
             <ContactShadows
               frames={1}
               resolution={256}
-              position={[0, -1.11, 0]}
-              opacity={0.45}
-              scale={5.2}
-              blur={2.4}
-              far={2.2}
+              position={[0, tiltOnly ? -1.33 : -1.11, 0]}
+              opacity={0.68}
+              scale={tiltOnly ? 6.0 : 5.2}
+              blur={2.0}
+              far={2.4}
               color="#000000"
             />
 
-            <OrbitControls
-              target={[0, 0, 0]}
-              enablePan={false}
-              enableZoom={false}
-              enableRotate={true}
-              enableDamping={true}
-              dampingFactor={0.055}
-              minPolarAngle={Math.PI / 3.4}
-              maxPolarAngle={Math.PI / 1.75}
-              autoRotate
-              autoRotateSpeed={0.85}
-            />
+            {!tiltOnly && (
+              <OrbitControls
+                target={[0, 0, 0]}
+                enablePan={false}
+                enableZoom={false}
+                enableRotate={true}
+                enableDamping={true}
+                dampingFactor={0.055}
+                minPolarAngle={Math.PI / 3.4}
+                maxPolarAngle={Math.PI / 1.75}
+                autoRotate={immersiveStage === 'idle'}
+                autoRotateSpeed={0.85}
+              />
+            )}
           </Canvas>
         </WebGLErrorBoundary>
+
+        {/* Left & Right Mechanics Switcher Arrows Flanking VisionBox (wrapper owns -translate-y-1/2 so click never jumps!) */}
+        <div
+          className={`absolute top-1/2 -translate-y-1/2 z-30 transition-opacity duration-300 ${
+            compact ? 'left-1 sm:left-[calc(50%-min(42vw,275px))]' : 'left-2 sm:left-4'
+          } ${isZoomingOrOpen ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
+        >
+          <button
+            type="button"
+            onClick={() => stepMechanic(-1)}
+            aria-label="Предыдущая интерактивная механика"
+            className="btn-press flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-full border border-white/25 bg-black/55 text-white/90 backdrop-blur-xl transition-colors hover:border-[#BF56FF] hover:bg-[#BF56FF]/25 hover:text-white"
+          >
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div
+          className={`absolute top-1/2 -translate-y-1/2 z-30 transition-opacity duration-300 ${
+            compact ? 'right-1 sm:right-[calc(50%-min(42vw,275px))]' : 'right-2 sm:right-4'
+          } ${isZoomingOrOpen ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
+        >
+          <button
+            type="button"
+            onClick={() => stepMechanic(1)}
+            aria-label="Следующая интерактивная механика"
+            className="btn-press flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-full border border-white/25 bg-black/55 text-white/90 backdrop-blur-xl transition-colors hover:border-[#BF56FF] hover:bg-[#BF56FF]/25 hover:text-white"
+          >
+            <ChevronRight className="h-5 w-5" />
+          </button>
+        </div>
       </div>
 
-      {/* Minimal Floating Controls Below Frameless Viewport */}
-      <div className="mt-3 flex flex-col gap-2.5">
-        <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2">
+      {/* Minimal Floating Controls Below Frameless Viewport: Row 1 = Интерактивная механика, Row 2 = Корпус */}
+      <div
+        ref={controlsRef}
+        className={`flex flex-col transition-opacity duration-300 ${
+          compact
+            ? 'absolute left-0 right-0 gap-2 items-center z-40'
+            : 'mt-3 gap-2.5'
+        } ${isZoomingOrOpen ? '!opacity-0 !pointer-events-none' : ''}`}
+      >
+        {/* Top Row: Интерактивная механика (active indicator + clickable scrollable dropdown) */}
+        <div
+          ref={dropdownRef}
+          className={`relative flex flex-wrap items-center ${
+            compact ? 'justify-center' : 'justify-center lg:justify-start'
+          } gap-2`}
+        >
+          <button
+            type="button"
+            onClick={() => setDropdownOpen((v) => !v)}
+            className="btn-press group flex items-center gap-2 rounded-full border border-white/20 bg-white/[0.06] px-3.5 py-1.5 backdrop-blur-xl transition-all hover:border-[#BF56FF] hover:bg-[#BF56FF]/15"
+            aria-expanded={dropdownOpen}
+            aria-haspopup="listbox"
+          >
+            <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#828282] group-hover:text-white transition-colors">
+              Интерактивная механика:
+            </span>
+            <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-bold text-black">
+              {activeMechanic.shortTitle}
+            </span>
+            <ChevronDown
+              className={`h-3.5 w-3.5 text-white/80 transition-transform duration-200 ${
+                dropdownOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+
+          {/* Scrollable Mechanics Dropdown Menu */}
+          {dropdownOpen && (
+            <div
+              role="listbox"
+              onWheel={(e) => e.stopPropagation()}
+              onTouchMove={(e) => e.stopPropagation()}
+              className="glass-dropdown absolute bottom-full mb-2 z-[600] w-[min(90vw,22rem)] max-h-56 overflow-y-auto rounded-2xl p-1.5 shadow-[0_24px_60px_rgba(0,0,0,0.85)]"
+            >
+              {VISION_MECHANICS.map((item) => {
+                const isActive = item.id === mechanicId;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="option"
+                    aria-selected={isActive}
+                    onClick={() => selectMechanic(item.id, { immediate: true })}
+                    className={`flex w-full items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-left transition-colors ${
+                      isActive
+                        ? 'bg-[#BF56FF]/25 border border-[#BF56FF]/45 text-white'
+                        : 'text-[#F9F9F9]/85 hover:bg-white/10 hover:text-white'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold truncate">{item.title}</div>
+                      <div className="text-[10px] text-[#828282] truncate">{item.subtitle}</div>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-full px-2 py-0.5 font-mono text-[9px] uppercase tracking-wider ${
+                        item.fullscreen
+                          ? 'bg-[#DDFF68] text-[#080245] font-bold'
+                          : 'bg-white/10 text-[#828282]'
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Bottom Row: Корпус */}
+        <div
+          className={`flex flex-wrap items-center ${
+            compact ? 'justify-center' : 'justify-center lg:justify-start'
+          } gap-2`}
+        >
           <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#828282] mr-1">
             Корпус:
           </span>
@@ -678,27 +1376,24 @@ export default function VisionBox3DStage() {
             </button>
           ))}
         </div>
-
-        <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2">
-          <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#828282] mr-1">
-            3D-объект:
-          </span>
-          {OBJECT_PRESETS.map((obj) => (
-            <button
-              key={obj.id}
-              type="button"
-              onClick={() => setObjectMode(obj.id)}
-              className={`btn-press rounded-full px-3 py-1 text-[11px] font-medium transition-colors ${
-                objectMode === obj.id
-                  ? 'border border-white bg-white text-black'
-                  : 'border border-white/15 bg-white/5 text-[#828282] hover:text-white'
-              }`}
-            >
-              {obj.label}
-            </button>
-          ))}
-        </div>
       </div>
+
+      {/* Fullscreen Portal for Interactive VisionBox Chamber Mechanics (renders after clicking «НАЧАТЬ» on the 3D VisionBox + zoom approach) */}
+      {showInteractiveModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <ImmersiveMechanicModal
+            mechanicId={mechanicId}
+            autoStartAfterZoom={true}
+            onSelectMechanic={(id) => selectMechanic(id)}
+            onPrev={() => stepMechanic(-1)}
+            onNext={() => stepMechanic(1)}
+            onClose={() => selectMechanic('yandex-saves')}
+          />,
+          document.body
+        )}
     </div>
   );
-}
+});
+
+export default VisionBox3DStage;

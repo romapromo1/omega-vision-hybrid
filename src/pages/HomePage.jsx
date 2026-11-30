@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import {
@@ -18,6 +18,7 @@ import MediaSlot from '../components/MediaSlot';
 import BriefSection from '../components/BriefSection';
 import OmegaDoorwaySVG from '../components/OmegaDoorwaySVG';
 import HeroLogo from '../components/HeroLogo';
+import VisionBox3DStage from '../components/VisionBox3DStage';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -161,16 +162,268 @@ function TiltPortalCard({ card, onNavigate, onPlayReel }) {
   );
 }
 
-export default function HomePage({ onNavigate, onPlayReel, onSelectCase }) {
+function clamp01(v) {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
+function smooth(edge0, edge1, x) {
+  const t = clamp01((x - edge0) / Math.max(edge1 - edge0, 0.0001));
+  return t * t * (3 - 2 * t);
+}
+
+const HomePage = React.memo(function HomePage({ onNavigate, onPlayReel, onSelectCase }) {
   const rootRef = useRef(null);
   const swiperRef = useRef(null);
+  const omegaWrapRef = useRef(null);
+  const visionWrapRef = useRef(null);
+  const omegaMaskRef = useRef(null);
+  const visionMaskRef = useRef(null);
+  const heroVbWrapRef = useRef(null);
+  const heroVbControlsRef = useRef(null);
+  const scrollHintRef = useRef(null);
+  const heroStepRef = useRef(0);
+  const heroLockUntilRef = useRef(0);
+  const heroTweenRef = useRef(null);
+  const maskProxyRef = useRef({ t: 0 });
+  const heroVbScaleRef = useRef({ value: 0.9 });
   const [worksView, setWorksView] = useState('grid'); // 'grid' | 'carousel'
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const prefersReduced =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReduced) return undefined;
+
+    const getHeroLayout = () => {
+      const vw = window.innerWidth || 1440;
+      const vh = window.innerHeight || 900;
+      const navH = 76;
+      const playH = Math.max(vh - navH, 460);
+      const wordW = Math.min(vw * 0.88, 864);
+      const rowH = wordW * (326 / 1632);
+      const smallScale = vw < 640 ? 0.52 : 0.42;
+      // 9/12-scale (0.9) -> 120%-scale (1.2) 3D VisionBox heights inside adaptive Canvas (height = max(384, min(62.4svh, 125vw)))
+      const canvasH = Math.max(384, Math.min(vh * 0.624, vw * 1.25));
+      const vbHalf90Px = canvasH * 0.615 * 0.5;
+      const vbBottom120Px = canvasH * 0.42; // bottom edge of 120% VisionBox below playable center
+      // Midpoint for parted OMEGA & VISION during Part 1
+      const midWordY = (playH * 0.5 + vbHalf90Px) * 0.5;
+      // Exact vertical midpoint between 120% VisionBox bottom and bottom of viewport for controls menu
+      const controlsMidY = (vbBottom120Px + playH * 0.5) * 0.5;
+      return {
+        vw,
+        vh,
+        rowH,
+        smallScale,
+        partOmegaY: -midWordY,
+        partVisionY: midWordY,
+        controlsMidY,
+        exitShiftX: vw * 0.62,
+      };
+    };
+
+    const applyMaskT = (tVal) => {
+      const stopSolid = (100 - 24 * tVal).toFixed(1);
+      const stopFade = (114 - 16 * tVal).toFixed(1);
+      if (omegaMaskRef.current) {
+        const gR = `linear-gradient(to right, rgba(0,0,0,1) 0%, rgba(0,0,0,1) ${stopSolid}%, rgba(0,0,0,0) ${stopFade}%)`;
+        omegaMaskRef.current.style.maskImage = gR;
+        omegaMaskRef.current.style.webkitMaskImage = gR;
+      }
+      if (visionMaskRef.current) {
+        const gL = `linear-gradient(to left, rgba(0,0,0,1) 0%, rgba(0,0,0,1) ${stopSolid}%, rgba(0,0,0,0) ${stopFade}%)`;
+        visionMaskRef.current.style.maskImage = gL;
+        visionMaskRef.current.style.webkitMaskImage = gL;
+      }
+    };
+
+    const syncStepEvent = (nextStep) => {
+      document.body.dataset.heroStep = String(nextStep);
+      window.dispatchEvent(new CustomEvent('ov-hero-step', { detail: { step: nextStep } }));
+    };
+
+    const positionControls = (L) => {
+      if (heroVbControlsRef.current) {
+        heroVbControlsRef.current.style.top = `calc(50% + ${Math.round(L.controlsMidY)}px)`;
+      }
+    };
+
+    const setHeroImmediate = (targetStep) => {
+      const L = getHeroLayout();
+      heroStepRef.current = targetStep;
+      positionControls(L);
+      syncStepEvent(targetStep);
+
+      if (targetStep === 0) {
+        gsap.set(omegaWrapRef.current, { x: 0, y: -L.rowH * 0.52, scale: 1, opacity: 1 });
+        gsap.set(visionWrapRef.current, { x: 0, y: L.rowH * 0.52, scale: 1, opacity: 1 });
+        gsap.set(heroVbWrapRef.current, { opacity: 0, pointerEvents: 'none' });
+        heroVbScaleRef.current.value = 0.9;
+        gsap.set(heroVbControlsRef.current, { opacity: 0, yPercent: -50, y: 12, pointerEvents: 'none' });
+        gsap.set(scrollHintRef.current, { opacity: 1, pointerEvents: 'auto' });
+        maskProxyRef.current.t = 0;
+        applyMaskT(0);
+      } else {
+        gsap.set(omegaWrapRef.current, { x: L.exitShiftX, y: L.partOmegaY, scale: L.smallScale, opacity: 0.6 });
+        gsap.set(visionWrapRef.current, { x: -L.exitShiftX, y: L.partVisionY, scale: L.smallScale, opacity: 0.6 });
+        gsap.set(heroVbWrapRef.current, { opacity: 1, pointerEvents: 'auto' });
+        heroVbScaleRef.current.value = 1.2;
+        gsap.set(heroVbControlsRef.current, { opacity: 1, yPercent: -50, y: 0, pointerEvents: 'auto' });
+        gsap.set(scrollHintRef.current, { opacity: 0, pointerEvents: 'none' });
+        maskProxyRef.current.t = 1;
+        applyMaskT(1);
+      }
+    };
+
+    const transitionHeroStep = (nextStep) => {
+      if (nextStep === heroStepRef.current) return;
+      heroStepRef.current = nextStep;
+      // Lock scroll for entire duration of the unified 2-part reveal (~1.85s) so page doesn't scroll until fully finished
+      heroLockUntilRef.current = performance.now() + (nextStep === 1 ? 1950 : 1450);
+
+      if (heroTweenRef.current) heroTweenRef.current.kill();
+      const L = getHeroLayout();
+      positionControls(L);
+
+      const tl = gsap.timeline({
+        onComplete: () => {
+          heroLockUntilRef.current = performance.now() + 180;
+          syncStepEvent(nextStep);
+        },
+      });
+      heroTweenRef.current = tl;
+
+      if (nextStep === 0) {
+        // Smooth single reverse: hide header logo & controls as OMEGA & VISION return from left/right, fade VisionBox out BEFORE words reunite in center
+        tl.call(() => syncStepEvent(0), null, 0.04)
+          .to(heroVbControlsRef.current, { opacity: 0, y: 12, duration: 0.25, ease: 'power2.out' }, 0)
+          .set(heroVbControlsRef.current, { pointerEvents: 'none' }, 0)
+          .to(maskProxyRef.current, {
+            t: 0,
+            duration: 0.48,
+            ease: 'power2.out',
+            onUpdate: () => applyMaskT(maskProxyRef.current.t),
+          }, 0.04)
+          .to(omegaWrapRef.current, { x: 0, duration: 0.55, ease: 'power2.inOut' }, 0.04)
+          .to(visionWrapRef.current, { x: 0, duration: 0.55, ease: 'power2.inOut' }, 0.04)
+          .to(heroVbScaleRef.current, { value: 0.9, duration: 0.5, ease: 'power2.inOut' }, 0.04)
+          .to(heroVbWrapRef.current, { opacity: 0, duration: 0.58, ease: 'power2.out' }, 0.04)
+          .set(heroVbWrapRef.current, { pointerEvents: 'none' }, 0.08)
+          .to(omegaWrapRef.current, { y: -L.rowH * 0.52, scale: 1, opacity: 1, duration: 0.65, ease: 'power3.inOut' }, 0.6)
+          .to(visionWrapRef.current, { y: L.rowH * 0.52, scale: 1, opacity: 1, duration: 0.65, ease: 'power3.inOut' }, 0.6)
+          .to(scrollHintRef.current, { opacity: 1, duration: 0.4 }, 0.85)
+          .set(scrollHintRef.current, { pointerEvents: 'auto' }, 0.85);
+      } else {
+        // Unified single-scroll sequence:
+        // Phase A (0 -> 0.62s): OMEGA moves up & VISION moves down (40% transparent)
+        tl.to(scrollHintRef.current, { opacity: 0, duration: 0.2 }, 0)
+          .set(scrollHintRef.current, { pointerEvents: 'none' }, 0)
+          .to(omegaWrapRef.current, { y: L.partOmegaY, scale: L.smallScale, opacity: 0.6, duration: 0.62, ease: 'power2.inOut' }, 0)
+          .to(visionWrapRef.current, { y: L.partVisionY, scale: L.smallScale, opacity: 0.6, duration: 0.62, ease: 'power2.inOut' }, 0)
+        // Phase B (0.28s -> 0.84s): VisionBox emerges at 9/12 scale (0.9 vs 1.2), rapidly reaching 50% then brightening 50% -> 100% over ~0.5s
+          .to(heroVbWrapRef.current, { opacity: 0.5, duration: 0.08, ease: 'power1.out' }, 0.28)
+          .to(heroVbWrapRef.current, { opacity: 1.0, duration: 0.5, ease: 'power2.out' }, 0.36)
+          // Phase C (0.85s -> 1.78s): OMEGA glides right & VISION glides left dissolving near outer screen edges, while VisionBox scales 9/12 -> 120% (0.9 -> 1.2) & top-left logo descends at 1.20s
+          .call(() => syncStepEvent(1), null, 1.2)
+          .to(maskProxyRef.current, {
+            t: 1,
+            duration: 0.6,
+            ease: 'power2.out',
+            onUpdate: () => applyMaskT(maskProxyRef.current.t),
+          }, 0.89)
+          .to(omegaWrapRef.current, { x: L.exitShiftX, duration: 0.9, ease: 'power3.inOut' }, 0.85)
+          .to(visionWrapRef.current, { x: -L.exitShiftX, duration: 0.9, ease: 'power3.inOut' }, 0.85)
+          .to(heroVbScaleRef.current, { value: 1.2, duration: 0.88, ease: 'power2.inOut' }, 0.85)
+          .set(heroVbWrapRef.current, { pointerEvents: 'auto' }, 1.05)
+          .to(heroVbControlsRef.current, { opacity: 1, yPercent: -50, y: 0, duration: 0.52, ease: 'power2.out' }, 1.3)
+          .set(heroVbControlsRef.current, { pointerEvents: 'auto' }, 1.3);
+      }
+    };
+
+    if (prefersReduced) {
+      setHeroImmediate(1);
+      return undefined;
+    }
+
+    // If page mounts already scrolled down (anchor / restore), jump straight to revealed state
+    setHeroImmediate(window.scrollY > 40 ? 1 : 0);
+
+    let touchStartY = null;
+    const onWheel = (e) => {
+      if (document.body.dataset.immersiveOpen === 'true') return;
+      if (Math.abs(e.deltaY) < 4) return;
+      const now = performance.now();
+
+      if (window.scrollY <= 4) {
+        if (now < heroLockUntilRef.current) {
+          e.preventDefault();
+          return;
+        }
+        if (e.deltaY > 0 && heroStepRef.current < 1) {
+          e.preventDefault();
+          transitionHeroStep(1);
+        } else if (e.deltaY < 0 && heroStepRef.current > 0) {
+          e.preventDefault();
+          transitionHeroStep(0);
+        }
+      } else if (heroStepRef.current < 1) {
+        setHeroImmediate(1);
+      }
+    };
+
+    const onTouchStart = (e) => {
+      touchStartY = e.touches?.[0]?.clientY ?? null;
+    };
+
+    const onTouchMove = (e) => {
+      if (document.body.dataset.immersiveOpen === 'true') return;
+      if (touchStartY === null || window.scrollY > 4) return;
+      const curY = e.touches?.[0]?.clientY;
+      if (curY === undefined) return;
+      const now = performance.now();
+      if (now < heroLockUntilRef.current) {
+        e.preventDefault();
+        return;
+      }
+      const dy = touchStartY - curY; // positive = swipe up (scroll down)
+      if (dy > 24 && heroStepRef.current < 1) {
+        e.preventDefault();
+        touchStartY = curY;
+        transitionHeroStep(1);
+      } else if (dy < -24 && heroStepRef.current > 0) {
+        e.preventDefault();
+        touchStartY = curY;
+        transitionHeroStep(0);
+      }
+    };
+
+    const onKeyDown = (e) => {
+      if (document.body.dataset.immersiveOpen === 'true') return;
+      if (window.scrollY > 4) return;
+      const now = performance.now();
+      if (now < heroLockUntilRef.current) {
+        if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', ' '].includes(e.key)) e.preventDefault();
+        return;
+      }
+      if ((e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === ' ') && heroStepRef.current < 1) {
+        e.preventDefault();
+        transitionHeroStep(1);
+      } else if ((e.key === 'ArrowUp' || e.key === 'PageUp') && heroStepRef.current > 0) {
+        e.preventDefault();
+        transitionHeroStep(0);
+      }
+    };
+
+    const onResize = () => setHeroImmediate(heroStepRef.current);
+    const onManualAdvance = () => {
+      if (heroStepRef.current < 1) transitionHeroStep(1);
+    };
+
+    window.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: false });
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', onResize, { passive: true });
+    window.addEventListener('ov-hero-advance', onManualAdvance);
 
     const ctx = gsap.context(() => {
       // 1. Scrubbed word-by-word mission reveal
@@ -230,7 +483,17 @@ export default function HomePage({ onNavigate, onPlayReel, onSelectCase }) {
       });
     }, rootRef);
 
-    return () => ctx.revert();
+    return () => {
+      window.removeEventListener('wheel', onWheel);
+      window.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('ov-hero-advance', onManualAdvance);
+      heroTweenRef.current?.kill();
+      delete document.body.dataset.heroStep;
+      ctx.revert();
+    };
   }, []);
 
   const scrollWorks = (dir) => {
@@ -241,29 +504,54 @@ export default function HomePage({ onNavigate, onPlayReel, onSelectCase }) {
 
   return (
     <div ref={rootRef} className="relative z-10 w-full">
-      {/* 1. HERO STAGE (100svh) — Monumental Omega Vision SVG Logo over Fluid Sim */}
+      {/* 1. HERO STUDIO CHOREOGRAPHY STAGE (100svh, 3 smooth discrete steps below 76px Navbar) */}
       <section
         id="top"
-        className="relative flex min-h-[100svh] w-full flex-col items-center justify-between px-5 pb-10 pt-28 md:px-10"
+        className="relative flex h-[100svh] w-full flex-col items-center justify-center overflow-hidden px-5 pt-[76px] md:px-10"
       >
-        <div className="my-auto flex flex-col items-center text-center">
-          <HeroLogo />
-        </div>
+        <div className="relative flex h-full w-full items-center justify-center">
+          {/* Split Monumental Wordmark Layers inside full-viewport vertical mask boxes */}
+          <div className="pointer-events-none absolute inset-0 z-30">
+            <HeroLogo
+              omegaWrapRef={omegaWrapRef}
+              visionWrapRef={visionWrapRef}
+              omegaMaskRef={omegaMaskRef}
+              visionMaskRef={visionMaskRef}
+            />
+          </div>
 
-        {/* Bottom Scroll Indicator */}
-        <a
-          href="#magic"
-          onClick={(e) => {
-            e.preventDefault();
-            document.getElementById('magic')?.scrollIntoView({ behavior: 'smooth' });
-          }}
-          className="btn-press group flex items-center gap-2 text-center"
-        >
-          <span className="text-xs sm:text-sm font-medium text-[#F9F9F9]/85 group-hover:text-white transition-colors">
-            Листайте вниз, чтобы увидеть магию
-          </span>
-          <ArrowDown className="h-4 w-4 text-white/80 transition-transform duration-300 group-hover:translate-y-1 group-hover:text-[#BF56FF]" />
-        </a>
+          {/* Interactive 3D VisionBox Reveal Dead-Centered Between OMEGA & VISION */}
+          <div
+            ref={heroVbWrapRef}
+            style={{ willChange: 'opacity' }}
+            className="absolute inset-0 z-20 flex items-center justify-center px-4"
+          >
+            <div className="w-full max-w-[min(94vw,68rem)]">
+              <VisionBox3DStage
+                compact
+                tiltOnly
+                controlsRef={heroVbControlsRef}
+                modelScaleRef={heroVbScaleRef}
+              />
+            </div>
+          </div>
+
+          {/* Bottom Scroll Indicator */}
+          <a
+            ref={scrollHintRef}
+            href="#magic"
+            onClick={(e) => {
+              e.preventDefault();
+              window.dispatchEvent(new CustomEvent('ov-hero-advance'));
+            }}
+            className="btn-press group absolute bottom-7 z-30 flex items-center gap-2 text-center"
+          >
+            <span className="text-xs sm:text-sm font-medium text-[#F9F9F9]/85 group-hover:text-white transition-colors">
+              Листайте вниз, чтобы увидеть магию
+            </span>
+            <ArrowDown className="h-4 w-4 text-white/80 transition-transform duration-300 group-hover:translate-y-1 group-hover:text-[#BF56FF]" />
+          </a>
+        </div>
       </section>
 
       {/* 2. THREE PILLARS GRID (#magic) */}
@@ -624,4 +912,6 @@ export default function HomePage({ onNavigate, onPlayReel, onSelectCase }) {
       <BriefSection onOpenWizard={() => onNavigate('brief')} />
     </div>
   );
-}
+});
+
+export default HomePage;

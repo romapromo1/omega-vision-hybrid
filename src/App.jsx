@@ -38,13 +38,22 @@ export default function App() {
   const [scrolledPastHero, setScrolledPastHero] = useState(false);
 
   useEffect(() => {
-    const onScroll = () => {
-      setScrolledPastHero(window.scrollY > window.innerHeight * 0.55);
+    const updateLogoVisibility = () => {
+      if (route === 'home') {
+        const heroStep = Number(document.body.dataset.heroStep || '0');
+        setScrolledPastHero(heroStep >= 1 || window.scrollY > window.innerHeight * 0.45);
+      } else {
+        setScrolledPastHero(window.scrollY > window.innerHeight * 0.55);
+      }
     };
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
+    updateLogoVisibility();
+    window.addEventListener('scroll', updateLogoVisibility, { passive: true });
+    window.addEventListener('ov-hero-step', updateLogoVisibility);
+    return () => {
+      window.removeEventListener('scroll', updateLogoVisibility);
+      window.removeEventListener('ov-hero-step', updateLogoVisibility);
+    };
+  }, [route]);
 
   useEffect(() => {
     const onHashChange = () => {

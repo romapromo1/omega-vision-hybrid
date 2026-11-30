@@ -2,6 +2,22 @@
 @tailwind components;
 @tailwind utilities;
 
+@font-face {
+  font-family: 'YS Text Cond';
+  src: url('/showcase/yandex-saves/fonts/YSTextCond-Black.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'YS Text Cond';
+  src: url('/showcase/yandex-saves/fonts/YSTextCond-BlackItalic.ttf') format('truetype');
+  font-style: italic;
+  font-weight: 900;
+  font-display: swap;
+}
+
 :root {
   --black: #000000;
   --light-black: #181818;
@@ -175,6 +191,14 @@ header a {
 
 .animate-marquee {
   animation: marqueeScroll 28s linear infinite;
+}
+
+/* Smoothly fade navbar & surrounding page chrome as VisionBox drives forward fullscreen */
+body[data-immersive-zooming="true"] header,
+body[data-immersive-open="true"] header {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.48s ease;
 }
 
 @media (prefers-reduced-motion: reduce) {

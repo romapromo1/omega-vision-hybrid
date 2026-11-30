@@ -17,20 +17,36 @@ export default function Preloader({ onComplete }) {
       return undefined;
     }
 
-    let current = 0;
-    const timer = setInterval(() => {
-      current = Math.min(current + Math.floor(Math.random() * 14) + 8, 100);
-      setProgress(current);
-      if (current >= 100) {
-        clearInterval(timer);
-        setTimeout(() => {
+    const MIN_DURATION_MS = 1600;
+    const HOLD_AT_100_MS = 140;
+    const startedAt = performance.now();
+    let rafId = 0;
+    let doneTimeout = 0;
+
+    const tick = (now) => {
+      const elapsed = now - startedAt;
+      const t = Math.min(1, Math.max(0, elapsed / MIN_DURATION_MS));
+      // Smooth non-linear progress curve over >= 1.6s so rotating rings remain visible
+      const eased = 1 - Math.pow(1 - t, 1.65);
+      const nextPct = t >= 1 ? 100 : Math.min(99, Math.round(eased * 100));
+      setProgress(nextPct);
+
+      if (t < 1) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        doneTimeout = window.setTimeout(() => {
           setVisible(false);
           onComplete?.();
-        }, 180);
+        }, HOLD_AT_100_MS);
       }
-    }, 45);
+    };
 
-    return () => clearInterval(timer);
+    rafId = requestAnimationFrame(tick);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      if (doneTimeout) window.clearTimeout(doneTimeout);
+    };
   }, [onComplete]);
 
   return (
