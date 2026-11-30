@@ -492,27 +492,27 @@ export default function YandexSavesExperience({ autoStartAfterZoom = false }) {
       mazeContainer.quaternion.set(0, 0, 0, 1);
 
       const mazeMat = new THREE.MeshPhysicalMaterial({
-        color: 0x5c56ff,
-        opacity: 0.78,
+        color: 0x4b42ff,
+        opacity: 0.9,
         transparent: true,
         depthWrite: true,
-        roughness: 0.28,
-        metalness: 0.08,
-        clearcoat: 0.65,
-        clearcoatRoughness: 0.14,
-        envMapIntensity: 0.45,
+        roughness: 0.42,
+        metalness: 0.04,
+        clearcoat: 0.22,
+        clearcoatRoughness: 0.34,
+        envMapIntensity: 0.14,
         normalMap: cachedNormalMap,
-        normalScale: new THREE.Vector2(0.2, 0.2),
+        normalScale: new THREE.Vector2(0.24, 0.24),
         side: THREE.DoubleSide,
       });
 
       const floorMat = new THREE.MeshStandardMaterial({
-        color: 0xcbe854,
-        roughness: 0.76,
-        metalness: 0.08,
-        emissive: 0x5e7808,
-        emissiveIntensity: 0.08,
-        envMapIntensity: 0.22,
+        color: 0xbce628,
+        roughness: 0.88,
+        metalness: 0.02,
+        emissive: 0x4d6b05,
+        emissiveIntensity: 0.04,
+        envMapIntensity: 0.04,
         side: THREE.DoubleSide,
       });
 
@@ -662,17 +662,15 @@ export default function YandexSavesExperience({ autoStartAfterZoom = false }) {
           c.castShadow = true;
           c.receiveShadow = false;
           c.material = new THREE.MeshStandardMaterial({
-            color: 0x080245,
-            roughness: 0.35,
+            color: 0x0b055e,
+            emissive: 0x160f70,
+            emissiveIntensity: 0.22,
+            roughness: 0.38,
             metalness: 0.18,
           });
         }
       });
       mazeContainer.add(saveMesh);
-
-      const saveHighlight = new THREE.PointLight(0xffffff, 0.55, 1.0);
-      saveHighlight.position.set(finishPos.x, finishPos.y + 0.6, finishPos.z + 1.2);
-      mazeContainer.add(saveHighlight);
 
       // Place maze cleanly in the lower third of the 2.2m Holobox viewed from ~3m away at 1.6m height, sized so tilt never exits edges
       const camAspect = camera.aspect || 9 / 16;
@@ -802,12 +800,12 @@ export default function YandexSavesExperience({ autoStartAfterZoom = false }) {
       const camY = -p.y * 0.30 * parallaxAmp + eyeHeightBias;
       applyOffAxisCameraProjection(camera, chamberMetrics, camX, camY);
 
-      // Tame lighting in labyrinth so violet corridors & lime floor never blow out white
-      ambientLight.intensity = inLabyrinth ? 0.44 : 0.72;
-      keyShadowLight.intensity = inLabyrinth ? 0.94 : 1.32;
-      fillLight.intensity = inLabyrinth ? 0.28 : 0.58;
-      rimLight.intensity = inLabyrinth ? 0.22 : 0.62;
-      renderer.toneMappingExposure = inLabyrinth ? 0.9 : 1.0;
+      // Tame lighting in labyrinth so violet corridors & lime floor stay saturated and glare-free
+      ambientLight.intensity = inLabyrinth ? 0.32 : 0.72;
+      keyShadowLight.intensity = inLabyrinth ? 0.76 : 1.32;
+      fillLight.intensity = inLabyrinth ? 0.16 : 0.58;
+      rimLight.intensity = inLabyrinth ? 0.12 : 0.62;
+      renderer.toneMappingExposure = inLabyrinth ? 0.82 : 1.0;
 
       // Visibility per screen
       startSavesGroup.visible = s.screen === 'start' || s.screen === 'transition';
@@ -883,7 +881,7 @@ export default function YandexSavesExperience({ autoStartAfterZoom = false }) {
         chamber.setThemeColors({ back: 0xffffff, wall: 0xecf1fa, floor: 0xf4f7fc, ceiling: 0xf7f9fe });
       } else if (s.screen === 'labyrinth') {
         scene.background.setHex(0xffffff);
-        chamber.setThemeColors({ back: 0xf7f9ff, wall: 0xe6eeff, floor: 0xdbe6fc, ceiling: 0xf1f5ff });
+        chamber.setThemeColors({ back: 0xffffff, wall: 0xecf1fa, floor: 0xf4f7fc, ceiling: 0xf8faff });
 
         if (activeLoadedLevel !== s.levelIndex && gameRuntimeReady) {
           buildLevel(s.levelIndex);
