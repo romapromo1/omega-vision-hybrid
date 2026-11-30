@@ -712,17 +712,18 @@ function VisionBoxModel({
   }, [sourceScene]);
 
   const preset = FINISH_PRESETS[finish] || FINISH_PRESETS.obsidian;
-  const chamberMatRef = useRef(null);
+  const materialsRef = useRef(null);
 
   const clonedRoot = useMemo(() => {
     if (!sourceScene) return null;
     const root = sourceScene.clone(true);
+    const initialPreset = FINISH_PRESETS.obsidian;
 
-    const housingMat = new THREE.MeshPhysicalMaterial(preset.housing);
+    const housingMat = new THREE.MeshPhysicalMaterial(initialPreset.housing);
     applyCursorGrazingRimShader(housingMat, cursorUniforms);
 
     const whiteChamberMat = new THREE.MeshStandardMaterial({
-      color: '#A8B0BE',
+      color: '#BCC4D2',
       emissive: '#000000',
       emissiveIntensity: 0,
       metalness: 0.0,
@@ -730,15 +731,14 @@ function VisionBoxModel({
       envMapIntensity: 0.08,
       side: THREE.DoubleSide,
     });
-    chamberMatRef.current = whiteChamberMat;
     const recessShadowMat = new THREE.MeshStandardMaterial({
       color: '#111318',
       metalness: 0.15,
       roughness: 0.72,
       envMapIntensity: 0.25,
     });
-    const sealMat = new THREE.MeshStandardMaterial(preset.seal);
-    const nickelMat = new THREE.MeshStandardMaterial(preset.nickel);
+    const sealMat = new THREE.MeshStandardMaterial(initialPreset.seal);
+    const nickelMat = new THREE.MeshStandardMaterial(initialPreset.nickel);
     const lensMat = new THREE.MeshStandardMaterial({
       color: '#110824',
       metalness: 0.78,
@@ -746,6 +746,15 @@ function VisionBoxModel({
       emissive: '#BF56FF',
       emissiveIntensity: 0.3,
     });
+
+    materialsRef.current = {
+      housingMat,
+      whiteChamberMat,
+      recessShadowMat,
+      sealMat,
+      nickelMat,
+      lensMat,
+    };
 
     root.traverse((child) => {
       if (child.isMesh) {
@@ -782,7 +791,56 @@ function VisionBoxModel({
       }
     });
     return root;
-  }, [sourceScene, preset, cursorUniforms]);
+  }, [sourceScene, cursorUniforms]);
+
+  // Dispose cloned materials cleanly on unmount (zero GPU leak)
+  useEffect(() => {
+    return () => {
+      const mats = materialsRef.current;
+      if (mats) {
+        Object.values(mats).forEach((m) => m?.dispose());
+        materialsRef.current = null;
+      }
+    };
+  }, [clonedRoot]);
+
+  // Update finish properties in-place without re-cloning the 3.4MB GLB or recompiling shaders
+  useEffect(() => {
+    const mats = materialsRef.current;
+    if (!mats) return;
+    const { housingMat, sealMat, nickelMat } = mats;
+    housingMat.color.set(preset.housing.color);
+    housingMat.metalness = preset.housing.metalness;
+    housingMat.roughness = preset.housing.roughness;
+    housingMat.clearcoat = preset.housing.clearcoat;
+    housingMat.clearcoatRoughness = preset.housing.clearcoatRoughness;
+    housingMat.envMapIntensity = preset.housing.envMapIntensity;
+
+    sealMat.color.set(preset.seal.color);
+    sealMat.metalness = preset.seal.metalness;
+    sealMat.roughness = preset.seal.roughness;
+    sealMat.envMapIntensity = preset.seal.envMapIntensity;
+
+    nickelMat.color.set(preset.nickel.color);
+    nickelMat.metalness = preset.nickel.metalness;
+    nickelMat.roughness = preset.nickel.roughness;
+    nickelMat.envMapIntensity = preset.nickel.envMapIntensity;
+  }, [preset, clonedRoot]);
+
+  // Update inner chamber tint only when objectMode changes (not 60x/sec in useFrame)
+  useEffect(() => {
+    const whiteChamberMat = materialsRef.current?.whiteChamberMat;
+    if (!whiteChamberMat) return;
+    if (objectMode === 'yandex-saves') {
+      whiteChamberMat.color.setHex(0xd4e6fd);
+      whiteChamberMat.emissive.setHex(0x2a4580);
+      whiteChamberMat.emissiveIntensity = 0.08;
+    } else {
+      whiteChamberMat.color.setHex(0xbcc4d2);
+      whiteChamberMat.emissive.setHex(0x000000);
+      whiteChamberMat.emissiveIntensity = 0;
+    }
+  }, [objectMode, clonedRoot]);
 
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);
@@ -794,14 +852,14 @@ function VisionBoxModel({
     const targetX = THREE.MathUtils.clamp(activeNx * 2.1, -2.0, 2.0);
     const targetY = THREE.MathUtils.clamp(activeNy * 1.15, -0.9, 1.25);
     cursorTargetVec.set(targetX, targetY, -0.82);
-    cursorUniforms.uCursorPos.value.lerp(cursorTargetVec, Math.min(1, dt * 8.0));
+    cursorUniforms.uCursorPos.value.lerp(cursorTargetVec, 1 - Math.exp(-10.0 * dt));
 
     // Fluid-like decay when cursor stops moving
     ps.energy = Math.max(0, ps.energy - dt * 0.65);
     cursorUniforms.uCursorGlow.value = THREE.MathUtils.lerp(
       cursorUniforms.uCursorGlow.value,
       ps.energy,
-      Math.min(1, dt * 10.0)
+      1 - Math.exp(-10.0 * dt)
     );
 
     // Smoothly cycle neon fluid color along palette
@@ -813,34 +871,15 @@ function VisionBoxModel({
       .copy(CURSOR_RIM_PALETTE[cIdx])
       .lerp(CURSOR_RIM_PALETTE[cNext], blend);
 
-    if (chamberMatRef.current) {
-      if (objectMode === 'yandex-saves') {
-        chamberMatRef.current.color.setHex(0xd4e6fd);
-        chamberMatRef.current.emissive.setHex(0x2a4580);
-        chamberMatRef.current.emissiveIntensity = 0.08;
-      } else {
-        chamberMatRef.current.color.setHex(0xbcc4d2);
-        chamberMatRef.current.emissive.setHex(0x000000);
-        chamberMatRef.current.emissiveIntensity = 0;
-      }
-    }
-
     const zoomT = zoomProgressRef?.current ?? 0;
 
-    // Smoothly orient toward active pointer or gyroscope in Hero tiltOnly mode
+    // Frame-rate-independent exponential damping for crisp, lag-free Hero gyro/pointer parallax
     if (tiltOnly && tiltGroupRef.current) {
       const targetRotY = zoomT > 0 ? 0 : THREE.MathUtils.clamp(activeNx * 0.28, -0.34, 0.34);
       const targetRotX = zoomT > 0 ? 0 : THREE.MathUtils.clamp(-activeNy * 0.08, -0.1, 0.1);
-      tiltGroupRef.current.rotation.y = THREE.MathUtils.lerp(
-        tiltGroupRef.current.rotation.y,
-        targetRotY,
-        Math.min(1, dt * (zoomT > 0 ? 11.0 : 4.5))
-      );
-      tiltGroupRef.current.rotation.x = THREE.MathUtils.lerp(
-        tiltGroupRef.current.rotation.x,
-        targetRotX,
-        Math.min(1, dt * (zoomT > 0 ? 11.0 : 4.5))
-      );
+      const dampAlpha = 1 - Math.exp(-(zoomT > 0 ? 14.0 : 10.5) * dt);
+      tiltGroupRef.current.rotation.y += (targetRotY - tiltGroupRef.current.rotation.y) * dampAlpha;
+      tiltGroupRef.current.rotation.x += (targetRotX - tiltGroupRef.current.rotation.x) * dampAlpha;
     }
 
     if (tiltGroupRef.current) {
@@ -951,9 +990,9 @@ const EVENT_SKYLINE_BARS = [
   { pos: [-7.6, 0.6, -5.6], rot: [0, 2.2, 0], scale: [1.6, 5.2, 1], color: '#a84dff', intensity: 3.6 },
 ];
 
-function ArchitecturalHDRStudio() {
+function ArchitecturalHDRStudio({ resolution = 512 }) {
   return (
-    <Environment resolution={512} frames={1}>
+    <Environment resolution={resolution} frames={1}>
       <color attach="background" args={['#14182a']} />
       {/* Event Hall Skylight Canopy */}
       <Lightformer
@@ -1019,6 +1058,7 @@ const VisionBox3DStage = React.memo(function VisionBox3DStage({
   tiltOnly = false,
   controlsRef = null,
   modelScaleRef = null,
+  active = true,
 }) {
   const [finish, setFinish] = useState('obsidian');
   const [mechanicId, setMechanicId] = useState('sculpture');
@@ -1026,6 +1066,12 @@ const VisionBox3DStage = React.memo(function VisionBox3DStage({
   const [dropdownOpen, setDropdownOpen] = useState(false);
   // 'idle' | 'preview' (running inside small 3D VisionBox) | 'zooming' (driving forward & enlarging) | 'open' (full 9:16 interactive)
   const [immersiveStage, setImmersiveStage] = useState('idle');
+  const [inView, setInView] = useState(true);
+  const [docVisible, setDocVisible] = useState(
+    () => (typeof document === 'undefined' ? true : !document.hidden)
+  );
+  // Allow brief initial warmup during preloader so GLB + PMREM + ContactShadows bake once before idling at Hero step 0
+  const [warmedUp, setWarmedUp] = useState(false);
   const stageRef = useRef(null);
   const viewportBoxRef = useRef(null);
   const dropdownRef = useRef(null);
@@ -1133,14 +1179,54 @@ const VisionBox3DStage = React.memo(function VisionBox3DStage({
   const isMobile =
     typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
-  // Preload GLB once on mount so hero scroll reveal renders instantly with zero hitch
+  // Preload GLB once on mount and mark warmup complete shortly after GLB resolves so Hero step 0 can idle at 0% GPU
   useEffect(() => {
-    loadVisionBoxGLB().catch(() => {});
+    let alive = true;
+    let timer = 0;
+    loadVisionBoxGLB()
+      .catch(() => {})
+      .finally(() => {
+        if (!alive) return;
+        timer = window.setTimeout(() => {
+          if (alive) setWarmedUp(true);
+        }, 450);
+      });
+    return () => {
+      alive = false;
+      if (timer) window.clearTimeout(timer);
+    };
+  }, []);
+
+  // Pause WebGL rendering completely when scrolled off-screen or tab is hidden (prevents mobile thermal throttling)
+  useEffect(() => {
+    const el = stageRef.current;
+    let observer = null;
+    if (el && typeof IntersectionObserver !== 'undefined') {
+      observer = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          if (entry) setInView(entry.isIntersecting);
+        },
+        { rootMargin: '120px 0px' }
+      );
+      observer.observe(el);
+    }
+    const onVis = () => setDocVisible(!document.hidden);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      observer?.disconnect();
+      document.removeEventListener('visibilitychange', onVis);
+    };
   }, []);
 
   // Track desktop mouse & gimbal-free quaternion mobile gyroscope without synthetic-mouse conflicts
   useEffect(() => {
-    const decoder = createQuaternionGyroDecoder({ deadbandDeg: 1.0, smoothing: 0.34 });
+    const decoder = createQuaternionGyroDecoder({
+      deadbandDeg: 0.35,
+      responseHz: 18,
+      maxRangeDeg: 28,
+      driftRecenterSec: 9.0,
+    });
     const isTouchPrimary =
       typeof window !== 'undefined' &&
       (('ontouchstart' in window || (navigator.maxTouchPoints || 0) > 0) &&
@@ -1149,6 +1235,7 @@ const VisionBox3DStage = React.memo(function VisionBox3DStage({
     let lastMouseAt = 0;
     let lastTouchAt = 0;
     let iosGyroGranted = false;
+    let lastHeroStep = Number(document.body?.dataset?.heroStep || '0');
 
     const onPointerMove = (e) => {
       if (e.pointerType && e.pointerType !== 'mouse') return;
@@ -1182,13 +1269,13 @@ const VisionBox3DStage = React.memo(function VisionBox3DStage({
       lastGyroAt = Date.now();
       pointerStateRef.current.hasGyro = true;
       // Left turn/tilt (degX < 0) => positive gyroNx => VisionBox turns its LEFT side toward viewer
-      pointerStateRef.current.gyroNx = THREE.MathUtils.clamp(-res.degX / 22, -1.2, 1.2);
-      pointerStateRef.current.gyroNy = THREE.MathUtils.clamp(-res.degY / 24, -1.0, 1.0);
+      pointerStateRef.current.gyroNx = THREE.MathUtils.clamp(-res.degX / 20, -1.2, 1.2);
+      pointerStateRef.current.gyroNy = THREE.MathUtils.clamp(-res.degY / 22, -1.0, 1.0);
       pointerStateRef.current.energy = Math.max(pointerStateRef.current.energy, 0.7);
     };
 
-    const maybeRequestIosGyro = (fromGesture = false) => {
-      lastTouchAt = Date.now();
+    const maybeRequestIosGyro = (fromGesture = false, isTouch = false) => {
+      if (isTouch) lastTouchAt = Date.now();
       if (iosGyroGranted) return;
       if (
         fromGesture &&
@@ -1206,27 +1293,32 @@ const VisionBox3DStage = React.memo(function VisionBox3DStage({
       }
     };
 
-    const onTouchStart = () => maybeRequestIosGyro(false);
-    const onGestureTap = () => maybeRequestIosGyro(true);
+    const onTouchStart = () => maybeRequestIosGyro(false, true);
+    const onTouchEnd = () => maybeRequestIosGyro(true, true);
+    const onClick = () => maybeRequestIosGyro(true, false);
     const onHeroStep = (e) => {
-      if (e.detail?.step === 1) {
+      const nextStep = e.detail?.step;
+      if (nextStep === 1 && lastHeroStep !== 1) {
         decoder.recalibrate();
         pointerStateRef.current.gyroNx = 0;
         pointerStateRef.current.gyroNy = 0;
+      }
+      if (typeof nextStep === 'number') {
+        lastHeroStep = nextStep;
       }
     };
 
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     window.addEventListener('touchstart', onTouchStart, { passive: true });
-    window.addEventListener('touchend', onGestureTap, { passive: true });
-    window.addEventListener('click', onGestureTap, { passive: true });
+    window.addEventListener('touchend', onTouchEnd, { passive: true });
+    window.addEventListener('click', onClick, { passive: true });
     window.addEventListener('deviceorientation', onDeviceOrientation, { passive: true });
     window.addEventListener('ov-hero-step', onHeroStep);
     return () => {
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('touchstart', onTouchStart);
-      window.removeEventListener('touchend', onGestureTap);
-      window.removeEventListener('click', onGestureTap);
+      window.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('click', onClick);
       window.removeEventListener('deviceorientation', onDeviceOrientation);
       window.removeEventListener('ov-hero-step', onHeroStep);
     };
@@ -1234,6 +1326,8 @@ const VisionBox3DStage = React.memo(function VisionBox3DStage({
 
   const isZoomingOrOpen = immersiveStage === 'zooming' || immersiveStage === 'open';
   const showInteractiveModal = activeMechanic.fullscreen && immersiveStage === 'open';
+  const shouldRenderCanvas =
+    docVisible && inView && immersiveStage !== 'open' && (active || !warmedUp);
 
   return (
     <div ref={stageRef} className="relative flex flex-col">
@@ -1251,8 +1345,9 @@ const VisionBox3DStage = React.memo(function VisionBox3DStage({
       >
         <WebGLErrorBoundary>
           <Canvas
+            frameloop={shouldRenderCanvas ? 'always' : 'never'}
             shadows="soft"
-            dpr={isMobile ? [2, 2.75] : [1.5, 2.25]}
+            dpr={isMobile ? [1, 1.75] : [1.25, 2]}
             camera={{
               position: tiltOnly ? [0.0, 0.08, 8.4] : [0.68, 0.18, 4.15],
               fov: tiltOnly ? 21.8 : 36,
@@ -1260,7 +1355,7 @@ const VisionBox3DStage = React.memo(function VisionBox3DStage({
             gl={{
               alpha: true,
               antialias: true,
-              powerPreference: 'high-performance',
+              powerPreference: isMobile ? 'default' : 'high-performance',
               toneMapping: THREE.ACESFilmicToneMapping,
               toneMappingExposure: 0.96,
             }}
@@ -1277,7 +1372,7 @@ const VisionBox3DStage = React.memo(function VisionBox3DStage({
               intensity={2.65}
               color="#FFFDFB"
               castShadow
-              shadow-mapSize={isMobile ? [1024, 1024] : [2048, 2048]}
+              shadow-mapSize={isMobile ? [512, 512] : [2048, 2048]}
               shadow-camera-near={0.5}
               shadow-camera-far={12}
               shadow-camera-left={-1.05}
@@ -1294,7 +1389,7 @@ const VisionBox3DStage = React.memo(function VisionBox3DStage({
             <directionalLight position={[-3.2, 3.0, -4.6]} intensity={0.72} color="#FFFFFF" />
             <directionalLight position={[3.6, 1.5, -4.4]} intensity={0.58} color="#EBD6FF" />
 
-            <ArchitecturalHDRStudio />
+            <ArchitecturalHDRStudio resolution={isMobile ? 256 : 512} />
 
             <Suspense fallback={null}>
               <VisionBoxModel

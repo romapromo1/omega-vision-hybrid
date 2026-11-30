@@ -13,12 +13,12 @@ export function initFluidSimulation(host, options = {}) {
     (window.innerWidth < 768 || /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent));
 
   const config = {
-    SIM_RESOLUTION: isMobileViewport ? 96 : 128,
-    DYE_RESOLUTION: isMobileViewport ? 384 : 512,
+    SIM_RESOLUTION: isMobileViewport ? 64 : 128,
+    DYE_RESOLUTION: isMobileViewport ? 256 : 512,
     DENSITY_DISSIPATION: 1.35,
     VELOCITY_DISSIPATION: 0.22,
     PRESSURE: 0.08,
-    PRESSURE_ITERATIONS: isMobileViewport ? 18 : 24,
+    PRESSURE_ITERATIONS: isMobileViewport ? 10 : 24,
     CURL: 6,
     SPLAT_RADIUS: isMobileViewport ? 0.18 : 0.14,
     SPLAT_FORCE: 1600,
@@ -29,12 +29,12 @@ export function initFluidSimulation(host, options = {}) {
     BACK_COLOR: { r: 0, g: 0, b: 0 },
     TRANSPARENT: false,
     BLOOM: true,
-    BLOOM_ITERATIONS: 5,
-    BLOOM_RESOLUTION: 64,
+    BLOOM_ITERATIONS: isMobileViewport ? 3 : 5,
+    BLOOM_RESOLUTION: isMobileViewport ? 48 : 64,
     BLOOM_INTENSITY: 0.55,
     BLOOM_THRESHOLD: 0.65,
     BLOOM_SOFT_KNEE: 0.6,
-    SUNRAYS: true,
+    SUNRAYS: !isMobileViewport,
     SUNRAYS_RESOLUTION: 64,
     SUNRAYS_WEIGHT: 0.08,
   };
@@ -693,7 +693,11 @@ function startWebGLFluid(webglSetup, host, config, pointers, splatStack, TRAIL_P
   const gradientSubtractProgram = new Program(baseVertexShader, gradientSubtractShader);
   const displayMaterial = new Material(baseVertexShader, displayShaderSource);
 
-  displayMaterial.setKeywords(['SHADING', 'BLOOM', 'SUNRAYS']);
+  const displayKeywords = [];
+  if (config.SHADING) displayKeywords.push('SHADING');
+  if (config.BLOOM) displayKeywords.push('BLOOM');
+  if (config.SUNRAYS) displayKeywords.push('SUNRAYS');
+  displayMaterial.setKeywords(displayKeywords);
 
   function getResolution(resolution) {
     let aspectRatio = gl.drawingBufferWidth / Math.max(gl.drawingBufferHeight, 1);
@@ -754,17 +758,31 @@ function startWebGLFluid(webglSetup, host, config, pointers, splatStack, TRAIL_P
     };
   }
 
+  function deleteFBO(target) {
+    if (!target) return;
+    if (target.fbo) gl.deleteFramebuffer(target.fbo);
+    if (target.texture) gl.deleteTexture(target.texture);
+  }
+
+  function deleteDoubleFBO(target) {
+    if (!target) return;
+    deleteFBO(target.read);
+    deleteFBO(target.write);
+  }
+
   function resizeFBO(target, w, h, internalFormat, format, type, param) {
     const newFBO = createFBO(w, h, internalFormat, format, type, param);
     copyProgram.bind();
     gl.uniform1i(copyProgram.uniforms.uTexture, target.attach(0));
     blit(newFBO.fbo);
+    deleteFBO(target);
     return newFBO;
   }
 
   function resizeDoubleFBO(target, w, h, internalFormat, format, type, param) {
     if (target.width === w && target.height === h) return target;
     target.read = resizeFBO(target.read, w, h, internalFormat, format, type, param);
+    deleteFBO(target.write);
     target.write = createFBO(w, h, internalFormat, format, type, param);
     target.width = w;
     target.height = h;
@@ -793,23 +811,39 @@ function startWebGLFluid(webglSetup, host, config, pointers, splatStack, TRAIL_P
       ? resizeDoubleFBO(velocity, simRes.width, simRes.height, rg.internalFormat, rg.format, texType, filtering)
       : createDoubleFBO(simRes.width, simRes.height, rg.internalFormat, rg.format, texType, filtering);
 
+    deleteFBO(divergence);
+    deleteFBO(curl);
+    deleteDoubleFBO(pressure);
     divergence = createFBO(simRes.width, simRes.height, r.internalFormat, r.format, texType, gl.NEAREST);
     curl = createFBO(simRes.width, simRes.height, r.internalFormat, r.format, texType, gl.NEAREST);
     pressure = createDoubleFBO(simRes.width, simRes.height, r.internalFormat, r.format, texType, gl.NEAREST);
 
-    const bRes = getResolution(config.BLOOM_RESOLUTION);
-    bloom = createFBO(bRes.width, bRes.height, rgba.internalFormat, rgba.format, texType, filtering);
+    deleteFBO(bloom);
+    for (let i = 0; i < bloomFramebuffers.length; i++) deleteFBO(bloomFramebuffers[i]);
     bloomFramebuffers.length = 0;
-    for (let i = 0; i < config.BLOOM_ITERATIONS; i++) {
-      const w = bRes.width >> (i + 1);
-      const h = bRes.height >> (i + 1);
-      if (w < 2 || h < 2) break;
-      bloomFramebuffers.push(createFBO(w, h, rgba.internalFormat, rgba.format, texType, filtering));
+    if (config.BLOOM) {
+      const bRes = getResolution(config.BLOOM_RESOLUTION);
+      bloom = createFBO(bRes.width, bRes.height, rgba.internalFormat, rgba.format, texType, filtering);
+      for (let i = 0; i < config.BLOOM_ITERATIONS; i++) {
+        const w = bRes.width >> (i + 1);
+        const h = bRes.height >> (i + 1);
+        if (w < 2 || h < 2) break;
+        bloomFramebuffers.push(createFBO(w, h, rgba.internalFormat, rgba.format, texType, filtering));
+      }
+    } else {
+      bloom = null;
     }
 
-    const sRes = getResolution(config.SUNRAYS_RESOLUTION);
-    sunrays = createFBO(sRes.width, sRes.height, r.internalFormat, r.format, texType, filtering);
-    sunraysTemp = createFBO(sRes.width, sRes.height, r.internalFormat, r.format, texType, filtering);
+    deleteFBO(sunrays);
+    deleteFBO(sunraysTemp);
+    if (config.SUNRAYS) {
+      const sRes = getResolution(config.SUNRAYS_RESOLUTION);
+      sunrays = createFBO(sRes.width, sRes.height, r.internalFormat, r.format, texType, filtering);
+      sunraysTemp = createFBO(sRes.width, sRes.height, r.internalFormat, r.format, texType, filtering);
+    } else {
+      sunrays = null;
+      sunraysTemp = null;
+    }
   }
 
   function scaleByPixelRatio(input) {
@@ -817,9 +851,21 @@ function startWebGLFluid(webglSetup, host, config, pointers, splatStack, TRAIL_P
     return Math.floor(input * pixelRatio);
   }
 
-  function resizeCanvas() {
-    const width = Math.max(scaleByPixelRatio(canvas.clientWidth || window.innerWidth), 1);
-    const height = Math.max(scaleByPixelRatio(canvas.clientHeight || window.innerHeight), 1);
+  let lastCssW = 0;
+  let lastCssH = 0;
+  let needsResize = false;
+
+  function resizeCanvas(force = false) {
+    const cssW = window.innerWidth || 1;
+    const cssH = window.innerHeight || 1;
+    // Ignore minor mobile URL-bar height shifts (<110px) when width didn't change so scroll never reallocates FBOs
+    if (!force && lastCssW > 0 && Math.abs(cssW - lastCssW) < 2 && Math.abs(cssH - lastCssH) < 110) {
+      return false;
+    }
+    lastCssW = cssW;
+    lastCssH = cssH;
+    const width = Math.max(scaleByPixelRatio(cssW), 1);
+    const height = Math.max(scaleByPixelRatio(cssH), 1);
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
@@ -828,7 +874,7 @@ function startWebGLFluid(webglSetup, host, config, pointers, splatStack, TRAIL_P
     return false;
   }
 
-  resizeCanvas();
+  resizeCanvas(true);
   initFramebuffers();
 
   function splat(x, y, dx, dy, color) {
@@ -1047,24 +1093,55 @@ function startWebGLFluid(webglSetup, host, config, pointers, splatStack, TRAIL_P
   }
 
   let lastTouchTime = 0;
+  let lastActivityAt = performance.now();
+  let isSleeping = false;
+  let rafId = 0;
+  let lastUpdateTime = performance.now();
+  let stopped = false;
+  let resizeTimer = 0;
+  const pendingTapBursts = [];
+
+  const IDLE_SLEEP_MS = 3800;
+
+  const isImmersiveBlocking = () =>
+    typeof document !== 'undefined' &&
+    (document.hidden ||
+      document.body?.dataset?.immersiveOpen === 'true' ||
+      document.body?.dataset?.immersiveZooming === 'true');
+
+  const clearToBlack = () => {
+    gl.disable(gl.BLEND);
+    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.clearColor(0, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+  };
+
+  const wakeLoop = () => {
+    if (stopped) return;
+    lastActivityAt = performance.now();
+    if (isImmersiveBlocking()) return;
+    if (isSleeping || !rafId) {
+      isSleeping = false;
+      lastUpdateTime = performance.now();
+      rafId = requestAnimationFrame(loop);
+    }
+  };
 
   const GLASS_SELECTOR = '.glass-panel, .glass-modal, [data-no-fluid]';
-  const isOverGlassCard = (clientX, clientY, target) => {
-    if (target && typeof target.closest === 'function' && target.closest(GLASS_SELECTOR)) {
-      return true;
-    }
-    const el = document.elementFromPoint(clientX, clientY);
-    return Boolean(el && typeof el.closest === 'function' && el.closest(GLASS_SELECTOR));
+  const isOverGlassCard = (target) => {
+    return Boolean(target && typeof target.closest === 'function' && target.closest(GLASS_SELECTOR));
   };
 
   const onMouseMove = (e) => {
     if (Date.now() - lastTouchTime < 400) return;
+    if (isImmersiveBlocking()) return;
     const pointer = pointers[0];
     const posX = scaleByPixelRatio(e.clientX);
     const posY = scaleByPixelRatio(e.clientY);
-    const nextX = posX / canvas.width;
-    const nextY = 1.0 - posY / canvas.height;
-    if (isOverGlassCard(e.clientX, e.clientY, e.target)) {
+    const nextX = posX / Math.max(canvas.width, 1);
+    const nextY = 1.0 - posY / Math.max(canvas.height, 1);
+    if (isOverGlassCard(e.target)) {
       pointer.texcoordX = nextX;
       pointer.texcoordY = nextY;
       pointer.prevTexcoordX = nextX;
@@ -1082,13 +1159,15 @@ function startWebGLFluid(webglSetup, host, config, pointers, splatStack, TRAIL_P
     pointer.deltaY = correctDeltaY(pointer.texcoordY - pointer.prevTexcoordY);
     pointer.moved = Math.abs(pointer.deltaX) > 0 || Math.abs(pointer.deltaY) > 0;
     pointer.color = globalColor;
+    if (pointer.moved) wakeLoop();
   };
 
   const onMouseDown = (e) => {
     if (Date.now() - lastTouchTime < 400) return;
+    if (isImmersiveBlocking()) return;
     const pointer = pointers[0];
-    pointer.texcoordX = scaleByPixelRatio(e.clientX) / canvas.width;
-    pointer.texcoordY = 1.0 - scaleByPixelRatio(e.clientY) / canvas.height;
+    pointer.texcoordX = scaleByPixelRatio(e.clientX) / Math.max(canvas.width, 1);
+    pointer.texcoordY = 1.0 - scaleByPixelRatio(e.clientY) / Math.max(canvas.height, 1);
     pointer.prevTexcoordX = pointer.texcoordX;
     pointer.prevTexcoordY = pointer.texcoordY;
     pointer.color = globalColor;
@@ -1096,43 +1175,49 @@ function startWebGLFluid(webglSetup, host, config, pointers, splatStack, TRAIL_P
 
   const onTouchStart = (e) => {
     lastTouchTime = Date.now();
+    if (isImmersiveBlocking()) return;
     const touches = e.touches || e.changedTouches;
     if (!touches || !touches.length) return;
     while (touches.length > pointers.length) {
       pointers.push(new PointerPrototype());
     }
+    const overGlass = isOverGlassCard(e.target);
     for (let i = 0; i < touches.length; i++) {
       const t = touches[i];
       const pointer = pointers[i];
       pointer.id = t.identifier;
       pointer.down = true;
       pointer.moved = false;
-      pointer.texcoordX = scaleByPixelRatio(t.clientX) / canvas.width;
-      pointer.texcoordY = 1.0 - scaleByPixelRatio(t.clientY) / canvas.height;
+      pointer.texcoordX = scaleByPixelRatio(t.clientX) / Math.max(canvas.width, 1);
+      pointer.texcoordY = 1.0 - scaleByPixelRatio(t.clientY) / Math.max(canvas.height, 1);
       pointer.prevTexcoordX = pointer.texcoordX;
       pointer.prevTexcoordY = pointer.texcoordY;
       pointer.color = globalColor;
-      if (!isOverGlassCard(t.clientX, t.clientY, e.target)) {
-        triggerTapBurst(pointer.texcoordX, pointer.texcoordY, globalColor);
+      if (!overGlass && pendingTapBursts.length < 3) {
+        pendingTapBursts.push({ x: pointer.texcoordX, y: pointer.texcoordY, color: globalColor });
       }
     }
+    if (!overGlass) wakeLoop();
   };
 
   const onTouchMove = (e) => {
     lastTouchTime = Date.now();
+    if (isImmersiveBlocking()) return;
     const touches = e.touches || e.targetTouches;
     if (!touches || !touches.length) return;
     while (touches.length > pointers.length) {
       pointers.push(new PointerPrototype());
     }
+    const overGlass = isOverGlassCard(e.target);
+    let anyMoved = false;
     for (let i = 0; i < touches.length; i++) {
       const t = touches[i];
       const pointer = pointers[i];
       const posX = scaleByPixelRatio(t.clientX);
       const posY = scaleByPixelRatio(t.clientY);
-      const nextX = posX / canvas.width;
-      const nextY = 1.0 - posY / canvas.height;
-      if (isOverGlassCard(t.clientX, t.clientY, e.target)) {
+      const nextX = posX / Math.max(canvas.width, 1);
+      const nextY = 1.0 - posY / Math.max(canvas.height, 1);
+      if (overGlass) {
         pointer.texcoordX = nextX;
         pointer.texcoordY = nextY;
         pointer.prevTexcoordX = nextX;
@@ -1150,6 +1235,22 @@ function startWebGLFluid(webglSetup, host, config, pointers, splatStack, TRAIL_P
       pointer.deltaY = correctDeltaY(pointer.texcoordY - pointer.prevTexcoordY);
       pointer.moved = Math.abs(pointer.deltaX) > 0 || Math.abs(pointer.deltaY) > 0;
       pointer.color = globalColor;
+      if (pointer.moved) anyMoved = true;
+    }
+    if (anyMoved) wakeLoop();
+  };
+
+  const onResize = () => {
+    if (resizeTimer) clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      needsResize = true;
+      if (!isSleeping && !isImmersiveBlocking()) wakeLoop();
+    }, 160);
+  };
+
+  const onVisibilityChange = () => {
+    if (!document.hidden && !isImmersiveBlocking()) {
+      needsResize = true;
     }
   };
 
@@ -1157,47 +1258,86 @@ function startWebGLFluid(webglSetup, host, config, pointers, splatStack, TRAIL_P
   window.addEventListener('mousedown', onMouseDown, { passive: true });
   window.addEventListener('touchstart', onTouchStart, { passive: true });
   window.addEventListener('touchmove', onTouchMove, { passive: true });
+  window.addEventListener('resize', onResize, { passive: true });
+  document.addEventListener('visibilitychange', onVisibilityChange);
 
   const colorInterval = setInterval(() => {
+    if (stopped || isSleeping || isImmersiveBlocking()) return;
     globalColor = generateColor();
   }, 550);
 
-  let rafId = 0;
-  let lastUpdateTime = Date.now();
-  let stopped = false;
-
-  const loop = () => {
+  function loop() {
     if (stopped) return;
-    const now = Date.now();
+    rafId = 0;
+
+    if (isImmersiveBlocking()) {
+      isSleeping = true;
+      return;
+    }
+
+    const now = performance.now();
     const dt = Math.min((now - lastUpdateTime) / 1000, 0.016666);
     lastUpdateTime = now;
 
-    if (resizeCanvas()) initFramebuffers();
-    if (splatStack.length > 0) multipleSplats(splatStack.pop());
+    if (needsResize) {
+      needsResize = false;
+      if (resizeCanvas(false)) initFramebuffers();
+    }
+
+    if (splatStack.length > 0) {
+      multipleSplats(splatStack.pop());
+      lastActivityAt = now;
+    }
+
+    while (pendingTapBursts.length > 0) {
+      const b = pendingTapBursts.shift();
+      triggerTapBurst(b.x, b.y, b.color);
+      lastActivityAt = now;
+    }
 
     for (let i = 0; i < pointers.length; i++) {
       const p = pointers[i];
       if (p.moved) {
         p.moved = false;
         splat(p.texcoordX, p.texcoordY, p.deltaX * config.SPLAT_FORCE, p.deltaY * config.SPLAT_FORCE, p.color);
+        lastActivityAt = now;
       }
+    }
+
+    // Auto-sleep when dye has completely dissipated (0% GPU usage while tilting phone for 3D VisionBox parallax!)
+    if (now - lastActivityAt > IDLE_SLEEP_MS) {
+      clearToBlack();
+      isSleeping = true;
+      return;
     }
 
     if (!config.PAUSED) step(dt);
     render();
     rafId = requestAnimationFrame(loop);
-  };
+  }
 
   rafId = requestAnimationFrame(loop);
 
   return () => {
     stopped = true;
-    cancelAnimationFrame(rafId);
+    if (rafId) cancelAnimationFrame(rafId);
+    if (resizeTimer) clearTimeout(resizeTimer);
     clearInterval(colorInterval);
     window.removeEventListener('mousemove', onMouseMove);
     window.removeEventListener('mousedown', onMouseDown);
     window.removeEventListener('touchstart', onTouchStart);
     window.removeEventListener('touchmove', onTouchMove);
+    window.removeEventListener('resize', onResize);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    deleteDoubleFBO(dye);
+    deleteDoubleFBO(velocity);
+    deleteFBO(divergence);
+    deleteFBO(curl);
+    deleteDoubleFBO(pressure);
+    deleteFBO(bloom);
+    for (let i = 0; i < bloomFramebuffers.length; i++) deleteFBO(bloomFramebuffers[i]);
+    deleteFBO(sunrays);
+    deleteFBO(sunraysTemp);
   };
 }
 
@@ -1221,10 +1361,26 @@ function start2DFallback(host, palette, generateColor) {
   };
   resize();
 
+  const isBlocking = () =>
+    typeof document !== 'undefined' &&
+    (document.hidden ||
+      document.body?.dataset?.immersiveOpen === 'true' ||
+      document.body?.dataset?.immersiveZooming === 'true');
+
+  let raf = 0;
+  let stopped = false;
+
+  const wake = () => {
+    if (stopped || raf || isBlocking()) return;
+    raf = requestAnimationFrame(draw);
+  };
+
   const spawn = (x, y, r = 90) => {
+    if (isBlocking()) return;
     const entry = palette[idx % palette.length];
     orbs.push({ x, y, r, color: entry.hex, alpha: 0.72, vx: (Math.random() - 0.5) * 1.2, vy: (Math.random() - 0.5) * 1.2 });
     if (orbs.length > 36) orbs.shift();
+    wake();
   };
 
   const onMove = (e) => {
@@ -1234,11 +1390,12 @@ function start2DFallback(host, palette, generateColor) {
   const onTouch = (e) => {
     const t = e.touches?.[0] || e.changedTouches?.[0];
     if (!t) return;
-    if (document.elementFromPoint(t.clientX, t.clientY)?.closest('.glass-panel, .glass-modal, [data-no-fluid]')) return;
+    if (e.target?.closest?.('.glass-panel, .glass-modal, [data-no-fluid]')) return;
     spawn(t.clientX, t.clientY, 105);
   };
 
   const colorTimer = setInterval(() => {
+    if (stopped || !raf || isBlocking()) return;
     idx = (idx + 1) % palette.length;
     generateColor();
   }, 550);
@@ -1249,10 +1406,11 @@ function start2DFallback(host, palette, generateColor) {
   window.addEventListener('touchstart', onTouch, { passive: true });
   window.addEventListener('touchmove', onTouch, { passive: true });
 
-  let raf = 0;
-  const draw = () => {
+  function draw() {
+    raf = 0;
+    if (stopped || isBlocking()) return;
     ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
+    ctx.fillStyle = orbs.length === 0 ? '#000000' : 'rgba(0, 0, 0, 0.16)';
     ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
 
     ctx.globalCompositeOperation = 'lighter';
@@ -1276,12 +1434,16 @@ function start2DFallback(host, palette, generateColor) {
       ctx.fill();
     }
     ctx.globalAlpha = 1;
-    raf = requestAnimationFrame(draw);
-  };
-  raf = requestAnimationFrame(draw);
+    if (orbs.length > 0) {
+      raf = requestAnimationFrame(draw);
+    }
+  }
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
 
   return () => {
-    cancelAnimationFrame(raf);
+    stopped = true;
+    if (raf) cancelAnimationFrame(raf);
     clearInterval(colorTimer);
     window.removeEventListener('resize', resize);
     window.removeEventListener('mousemove', onMove);

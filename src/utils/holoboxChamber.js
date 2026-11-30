@@ -105,48 +105,55 @@ export function createHoloboxChamber({
 
   let latestMixFactors = [];
   let lastSideMetrics = { zBack: -0.239, zOverscan: 0.72 };
+  let appliedColorsKey = '';
+  const scratchFloorCol = new THREE.Color();
+  const scratchBackCol = new THREE.Color();
+  const scratchBlendedFloor = new THREE.Color();
+  const scratchTmpCol = new THREE.Color();
+  const scratchBaseWall = new THREE.Color();
+  const scratchLeftBase = new THREE.Color();
+  const scratchRightBase = new THREE.Color();
 
   const updateCycloramaVertexColors = () => {
     const colorAttr = cycloramaMesh.geometry.getAttribute('color');
     if (colorAttr && latestMixFactors.length > 0) {
-      const floorCol = new THREE.Color(palette.floor);
-      const backCol = new THREE.Color(palette.back);
+      scratchFloorCol.setHex(palette.floor);
+      scratchBackCol.setHex(palette.back);
       // Keep front floor close to backdrop luminance so the curved bevel has zero hard brightness band
-      const blendedFloor = floorCol.clone().lerp(backCol, 0.58);
-      const tmp = new THREE.Color();
+      scratchBlendedFloor.copy(scratchFloorCol).lerp(scratchBackCol, 0.58);
       for (let i = 0; i < latestMixFactors.length; i++) {
         const t = latestMixFactors[i];
-        tmp.copy(blendedFloor).lerp(backCol, t);
-        colorAttr.setXYZ(i * 2, tmp.r, tmp.g, tmp.b);
-        colorAttr.setXYZ(i * 2 + 1, tmp.r, tmp.g, tmp.b);
+        scratchTmpCol.copy(scratchBlendedFloor).lerp(scratchBackCol, t);
+        colorAttr.setXYZ(i * 2, scratchTmpCol.r, scratchTmpCol.g, scratchTmpCol.b);
+        colorAttr.setXYZ(i * 2 + 1, scratchTmpCol.r, scratchTmpCol.g, scratchTmpCol.b);
       }
       colorAttr.needsUpdate = true;
     }
 
     // Differentiate left (soft shadow side) vs right (key-lit side) wall luminance with front-to-back chiaroscuro
-    const baseWall = new THREE.Color(palette.wall);
-    const backCol = new THREE.Color(palette.back);
-    const leftBase = baseWall.clone().multiplyScalar(isLight ? 0.88 : 0.78);
-    const rightBase = baseWall.clone().lerp(backCol, isLight ? 0.28 : 0.16);
+    scratchBaseWall.setHex(palette.wall);
+    scratchBackCol.setHex(palette.back);
+    scratchLeftBase.copy(scratchBaseWall).multiplyScalar(isLight ? 0.88 : 0.78);
+    scratchRightBase.copy(scratchBaseWall).lerp(scratchBackCol, isLight ? 0.28 : 0.16);
 
     const applySideColors = (mesh, col) => {
       const posAttr = mesh.geometry.getAttribute('position');
       const colAttr = mesh.geometry.getAttribute('color');
       if (!posAttr || !colAttr) return;
       const zSpan = Math.max(0.01, lastSideMetrics.zOverscan - lastSideMetrics.zBack);
-      const c = new THREE.Color();
       for (let i = 0; i < posAttr.count; i++) {
         const z = posAttr.getZ(i);
         const depthT = THREE.MathUtils.clamp((z - lastSideMetrics.zBack) / zSpan, 0, 1);
         const factor = 0.88 + depthT * 0.16;
-        c.copy(col).multiplyScalar(factor);
-        colAttr.setXYZ(i, c.r, c.g, c.b);
+        scratchTmpCol.copy(col).multiplyScalar(factor);
+        colAttr.setXYZ(i, scratchTmpCol.r, scratchTmpCol.g, scratchTmpCol.b);
       }
       colAttr.needsUpdate = true;
     };
 
-    applySideColors(leftMesh, leftBase);
-    applySideColors(rightMesh, rightBase);
+    applySideColors(leftMesh, scratchLeftBase);
+    applySideColors(rightMesh, scratchRightBase);
+    appliedColorsKey = `${palette.back}|${palette.wall}|${palette.floor}|${palette.ceiling}|${palette.crease}`;
   };
 
   // Indexed smooth swept strip with explicit analytical normals (eliminates faceted bevel creases)
@@ -344,16 +351,24 @@ export function createHoloboxChamber({
   };
 
   const setThemeColors = ({ back, wall, floor, ceiling, crease } = {}) => {
-    if (back !== undefined) palette.back = back;
-    if (floor !== undefined) palette.floor = floor;
-    if (wall !== undefined) palette.wall = wall;
-    if (ceiling !== undefined) {
-      palette.ceiling = ceiling;
-      topMat.color.setHex(ceiling);
+    const nextBack = back !== undefined ? back : palette.back;
+    const nextFloor = floor !== undefined ? floor : palette.floor;
+    const nextWall = wall !== undefined ? wall : palette.wall;
+    const nextCeiling = ceiling !== undefined ? ceiling : palette.ceiling;
+    const nextCrease = crease !== undefined ? crease : palette.crease;
+    const nextKey = `${nextBack}|${nextWall}|${nextFloor}|${nextCeiling}|${nextCrease}`;
+    if (nextKey === appliedColorsKey) return;
+
+    palette.back = nextBack;
+    palette.floor = nextFloor;
+    palette.wall = nextWall;
+    if (nextCeiling !== palette.ceiling) {
+      palette.ceiling = nextCeiling;
+      topMat.color.setHex(nextCeiling);
     }
-    if (crease !== undefined) {
-      palette.crease = crease;
-      lineMat.color.setHex(crease);
+    if (nextCrease !== palette.crease) {
+      palette.crease = nextCrease;
+      lineMat.color.setHex(nextCrease);
     }
     updateCycloramaVertexColors();
   };
@@ -401,14 +416,22 @@ export function applyOffAxisCameraProjection(camera, metrics, camX, camY) {
 
 /**
  * Gimbal-lock-free W3C DeviceOrientation decoder using 3D Quaternions (R_z(a) * R_x(b) * R_y(g)).
- * Eliminates the beta=90deg Euler flip/inversion on upright smartphones and unifies yaw + roll turning.
+ * Eliminates the beta=90deg Euler flip/inversion on upright smartphones, absorbs magnetometer jumps
+ * without twisting the frame, uses dt-independent smoothing across 20Hz-120Hz sensors, and softly
+ * tracks posture shifts so parallax never gets pinned at a clamped edge.
  */
-export function createQuaternionGyroDecoder({ deadbandDeg = 1.0, smoothing = 0.34 } = {}) {
+export function createQuaternionGyroDecoder({
+  deadbandDeg = 0.35,
+  responseHz = 18,
+  maxRangeDeg = 28,
+  driftRecenterSec = 8.5,
+} = {}) {
   const AXIS_X = new THREE.Vector3(1, 0, 0);
   const AXIS_Y = new THREE.Vector3(0, 1, 0);
   const AXIS_Z = new THREE.Vector3(0, 0, 1);
   const D2R = Math.PI / 180;
   const R2D = 180 / Math.PI;
+  const maxRangeRad = maxRangeDeg ? maxRangeDeg * D2R : 0;
 
   const qZ = new THREE.Quaternion();
   const qX = new THREE.Quaternion();
@@ -416,6 +439,7 @@ export function createQuaternionGyroDecoder({ deadbandDeg = 1.0, smoothing = 0.3
   const qScr = new THREE.Quaternion();
   const qCurr = new THREE.Quaternion();
   const qRel = new THREE.Quaternion();
+  const qTmp = new THREE.Quaternion();
   const zNow = new THREE.Vector3();
 
   let baseQuat = null;
@@ -425,6 +449,7 @@ export function createQuaternionGyroDecoder({ deadbandDeg = 1.0, smoothing = 0.3
   let emaX = 0;
   let emaY = 0;
   let initializedEma = false;
+  let lastSampleAt = 0;
 
   const recalibrate = () => {
     baseQuat = null;
@@ -433,13 +458,23 @@ export function createQuaternionGyroDecoder({ deadbandDeg = 1.0, smoothing = 0.3
     emaX = 0;
     emaY = 0;
     initializedEma = false;
+    lastSampleAt = 0;
   };
 
   const update = (e) => {
     if (typeof e.gamma !== 'number' || typeof e.beta !== 'number') return null;
-    if (Math.abs(e.gamma) < 0.01 && Math.abs(e.beta) < 0.01) return null;
+    if (Number.isNaN(e.gamma) || Number.isNaN(e.beta)) return null;
 
     const hasAlpha = typeof e.alpha === 'number' && !Number.isNaN(e.alpha);
+    // Reject phantom all-zero desktop orientation events, but allow legitimately flat phones with real alpha
+    if (
+      Math.abs(e.gamma) < 0.005 &&
+      Math.abs(e.beta) < 0.005 &&
+      (!hasAlpha || Math.abs(e.alpha) < 0.005)
+    ) {
+      return null;
+    }
+
     if (useAlpha === null) useAlpha = hasAlpha;
     const aRad = (useAlpha && hasAlpha ? e.alpha : 0) * D2R;
     const bRad = e.beta * D2R;
@@ -458,6 +493,11 @@ export function createQuaternionGyroDecoder({ deadbandDeg = 1.0, smoothing = 0.3
       qScr.setFromAxisAngle(AXIS_Z, -screenAngle * D2R);
       qCurr.multiply(qScr);
     }
+    qCurr.normalize();
+
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const dt = lastSampleAt ? Math.min(0.1, Math.max(0.004, (now - lastSampleAt) / 1000)) : 0.016;
+    lastSampleAt = now;
 
     warmup += 1;
     if (!baseQuat) {
@@ -474,12 +514,25 @@ export function createQuaternionGyroDecoder({ deadbandDeg = 1.0, smoothing = 0.3
       return { degX: 0, degY: 0, rawX: 0, rawY: 0 };
     }
 
-    // Absorb sudden >32deg/frame magnetometer recalibration jumps without snapping the scene
+    // Absorb sudden >32deg/frame magnetometer recalibration jumps while preserving exact relative tilt:
+    // We want baseNew^-1 * qCurr === baseOld^-1 * prevQuat => baseNew = qCurr * prevQuat^-1 * baseOld
     if (prevQuat && qCurr.angleTo(prevQuat) > 0.56) {
-      qRel.copy(prevQuat).invert().multiply(qCurr);
-      baseQuat.multiply(qRel);
+      qTmp.copy(prevQuat).invert().multiply(baseQuat);
+      baseQuat.copy(qCurr).multiply(qTmp).normalize();
     }
     prevQuat.copy(qCurr);
+
+    // Gentle posture drift recentering + elastic range follower so parallax never stays pinned at clamp
+    if (maxRangeRad > 0 || driftRecenterSec > 0) {
+      const totalAngle = baseQuat.angleTo(qCurr);
+      if (maxRangeRad > 0 && totalAngle > maxRangeRad) {
+        const pullT = Math.min(1, (totalAngle - maxRangeRad) / Math.max(totalAngle, 0.001));
+        baseQuat.slerp(qCurr, pullT).normalize();
+      } else if (driftRecenterSec > 0 && totalAngle > 0.0005) {
+        const driftT = 1 - Math.exp(-dt / driftRecenterSec);
+        baseQuat.slerp(qCurr, driftT).normalize();
+      }
+    }
 
     qRel.copy(baseQuat).invert().multiply(qCurr);
     zNow.set(0, 0, 1).applyQuaternion(qRel);
@@ -493,8 +546,9 @@ export function createQuaternionGyroDecoder({ deadbandDeg = 1.0, smoothing = 0.3
       emaY = rawY;
       initializedEma = true;
     } else {
-      emaX += (rawX - emaX) * smoothing;
-      emaY += (rawY - emaY) * smoothing;
+      const alpha = 1 - Math.exp(-responseHz * dt);
+      emaX += (rawX - emaX) * alpha;
+      emaY += (rawY - emaY) * alpha;
     }
 
     const degX = Math.abs(emaX) < deadbandDeg ? 0 : emaX - Math.sign(emaX) * deadbandDeg;
@@ -509,7 +563,7 @@ export function createQuaternionGyroDecoder({ deadbandDeg = 1.0, smoothing = 0.3
 /**
  * Tracks mouse + mobile DeviceOrientation parallax ONLY for 3D scene camera & objects.
  */
-export function createHoloboxParallaxTracker({ damp = 7.5 } = {}) {
+export function createHoloboxParallaxTracker({ damp = 10.5 } = {}) {
   const state = {
     pointerX: 0,
     pointerY: 0,
@@ -520,7 +574,12 @@ export function createHoloboxParallaxTracker({ damp = 7.5 } = {}) {
     y: 0,
   };
 
-  const decoder = createQuaternionGyroDecoder({ deadbandDeg: 0.9, smoothing: 0.35 });
+  const decoder = createQuaternionGyroDecoder({
+    deadbandDeg: 0.35,
+    responseHz: 18,
+    maxRangeDeg: 28,
+    driftRecenterSec: 9.0,
+  });
   const isTouchPrimary =
     typeof window !== 'undefined' &&
     (('ontouchstart' in window || (navigator.maxTouchPoints || 0) > 0) &&
@@ -551,8 +610,8 @@ export function createHoloboxParallaxTracker({ damp = 7.5 } = {}) {
     lastGyroAt = Date.now();
     state.hasGyro = true;
     // Left turn/tilt (degX < 0) => positive gyroX => camera shifts RIGHT, revealing LEFT inner wall
-    state.gyroX = THREE.MathUtils.clamp(-res.degX / 24, -1, 1);
-    state.gyroY = THREE.MathUtils.clamp(-res.degY / 24, -1, 1);
+    state.gyroX = THREE.MathUtils.clamp(-res.degX / 22, -1, 1);
+    state.gyroY = THREE.MathUtils.clamp(-res.degY / 22, -1, 1);
   };
 
   window.addEventListener('pointermove', onPointerMove, { passive: true });

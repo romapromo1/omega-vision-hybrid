@@ -21,6 +21,7 @@ import HeroLogo from '../components/HeroLogo';
 import VisionBox3DStage from '../components/VisionBox3DStage';
 
 gsap.registerPlugin(ScrollTrigger);
+ScrollTrigger.config({ ignoreMobileResize: true });
 
 const MISSION_WORDS =
   'Мы — технологическая phygital-студия на стыке 3D-искусства, инженерии и живых пространств. В мире плоского контента реальный объём 86″ 4K останавливает поток и превращает взгляд в контакт, диалог и продажу.'.split(
@@ -186,6 +187,9 @@ const HomePage = React.memo(function HomePage({ onNavigate, onPlayReel, onSelect
   const heroTweenRef = useRef(null);
   const maskProxyRef = useRef({ t: 0 });
   const heroVbScaleRef = useRef({ value: 0.9 });
+  const [heroActive, setHeroActive] = useState(
+    () => typeof window !== 'undefined' && window.scrollY > 40
+  );
   const [worksView, setWorksView] = useState('grid'); // 'grid' | 'carousel'
 
   useLayoutEffect(() => {
@@ -236,8 +240,11 @@ const HomePage = React.memo(function HomePage({ onNavigate, onPlayReel, onSelect
       }
     };
 
+    let lastSyncedStep = -1;
     const syncStepEvent = (nextStep) => {
       document.body.dataset.heroStep = String(nextStep);
+      if (nextStep === lastSyncedStep) return;
+      lastSyncedStep = nextStep;
       window.dispatchEvent(new CustomEvent('ov-hero-step', { detail: { step: nextStep } }));
     };
 
@@ -247,11 +254,12 @@ const HomePage = React.memo(function HomePage({ onNavigate, onPlayReel, onSelect
       }
     };
 
-    const setHeroImmediate = (targetStep) => {
+    const setHeroImmediate = (targetStep, emitEvent = true) => {
       const L = getHeroLayout();
       heroStepRef.current = targetStep;
+      setHeroActive(targetStep >= 1);
       positionControls(L);
-      syncStepEvent(targetStep);
+      if (emitEvent) syncStepEvent(targetStep);
 
       if (targetStep === 0) {
         gsap.set(omegaWrapRef.current, { x: 0, y: -L.rowH * 0.52, scale: 1, opacity: 1 });
@@ -277,6 +285,8 @@ const HomePage = React.memo(function HomePage({ onNavigate, onPlayReel, onSelect
     const transitionHeroStep = (nextStep) => {
       if (nextStep === heroStepRef.current) return;
       heroStepRef.current = nextStep;
+      // Keep 3D VisionBox canvas active throughout reveal & fade-out transitions
+      setHeroActive(true);
       // Lock scroll for entire duration of the unified 2-part reveal (~1.85s) so page doesn't scroll until fully finished
       heroLockUntilRef.current = performance.now() + (nextStep === 1 ? 1950 : 1450);
       document.body.dataset.heroLocking = 'true';
@@ -291,6 +301,7 @@ const HomePage = React.memo(function HomePage({ onNavigate, onPlayReel, onSelect
           heroLockUntilRef.current = performance.now() + 180;
           delete document.body.dataset.heroLocking;
           syncStepEvent(nextStep);
+          if (nextStep === 0) setHeroActive(false);
         },
       });
       heroTweenRef.current = tl;
@@ -411,7 +422,18 @@ const HomePage = React.memo(function HomePage({ onNavigate, onPlayReel, onSelect
       }
     };
 
-    const onResize = () => setHeroImmediate(heroStepRef.current);
+    let lastResizeW = window.innerWidth || 0;
+    let lastResizeH = window.innerHeight || 0;
+    const onResize = () => {
+      const vw = window.innerWidth || 0;
+      const vh = window.innerHeight || 0;
+      // Ignore mobile browser URL-bar height-only changes so scrolling never resets Hero or gyro parallax
+      if (Math.abs(vw - lastResizeW) < 2 && Math.abs(vh - lastResizeH) < 120) return;
+      lastResizeW = vw;
+      lastResizeH = vh;
+      if (heroTweenRef.current?.isActive?.()) return;
+      setHeroImmediate(heroStepRef.current, false);
+    };
     const onManualAdvance = () => {
       if (heroStepRef.current < 1) transitionHeroStep(1);
     };
@@ -528,6 +550,7 @@ const HomePage = React.memo(function HomePage({ onNavigate, onPlayReel, onSelect
               <VisionBox3DStage
                 compact
                 tiltOnly
+                active={heroActive}
                 controlsRef={heroVbControlsRef}
                 modelScaleRef={heroVbScaleRef}
               />

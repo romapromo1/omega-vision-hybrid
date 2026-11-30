@@ -55,24 +55,24 @@ export default function HeroLogo({
   const visionStopsRef = useRef([]);
 
   const targetColorIdxRef = useRef(0);
-  const pendingColorTimersRef = useRef([]);
   const queueRef = useRef([]);
 
   useEffect(() => {
+    let colorTid = 0;
     const onFluidColor = (e) => {
+      if (document.hidden || Number(document.body?.dataset?.heroStep || '0') >= 1) return;
       const nextIdx = (e.detail?.index ?? 0) % CONTRAST_PAIRS.length;
-      const tid = setTimeout(() => {
+      if (colorTid) clearTimeout(colorTid);
+      colorTid = setTimeout(() => {
         targetColorIdxRef.current = nextIdx;
-        pendingColorTimersRef.current = pendingColorTimersRef.current.filter((id) => id !== tid);
+        colorTid = 0;
       }, JET_LAG_MS);
-      pendingColorTimersRef.current.push(tid);
     };
 
     window.addEventListener('ov-fluid-color', onFluidColor);
     return () => {
       window.removeEventListener('ov-fluid-color', onFluidColor);
-      pendingColorTimersRef.current.forEach((id) => clearTimeout(id));
-      pendingColorTimersRef.current = [];
+      if (colorTid) clearTimeout(colorTid);
     };
   }, []);
 
@@ -80,22 +80,52 @@ export default function HeroLogo({
     let targetPoint = { clientX: 0, clientY: 0, active: false };
     const curCore = [...CONTRAST_PAIRS[0].core];
     const curMid = [...CONTRAST_PAIRS[0].mid];
-    const omegaState = { x: 50, y: 50, op: 0 };
-    const visionState = { x: 50, y: 50, op: 0 };
+    const omegaState = { x: 50, y: 50, op: 0, lastOp: '0', lastCx: '', lastCy: '' };
+    const visionState = { x: 50, y: 50, op: 0, lastOp: '0', lastCx: '', lastCy: '' };
     let touchFadeTimer = null;
+    let omegaRect = null;
+    let visionRect = null;
+    let rectsDirty = true;
+    let lastTime = performance.now();
+    let rafId = 0;
+    let stopped = false;
+
+    const refreshRectsIfNeeded = () => {
+      if (!rectsDirty) return;
+      rectsDirty = false;
+      omegaRect = omegaRowRef.current?.getBoundingClientRect() || null;
+      visionRect = visionRowRef.current?.getBoundingClientRect() || null;
+    };
+
+    const isHeroInteractive = () =>
+      !document.hidden &&
+      Number(document.body?.dataset?.heroStep || '0') === 0 &&
+      window.scrollY < (window.innerHeight || 900);
+
+    const ensureLoop = () => {
+      if (stopped || rafId) return;
+      lastTime = performance.now();
+      rafId = requestAnimationFrame(tick);
+    };
 
     const pushPoint = (clientX, clientY) => {
+      if (!isHeroInteractive()) return;
       queueRef.current.push({
         t: performance.now(),
         clientX,
         clientY,
         active: true,
       });
-      if (queueRef.current.length > 120) queueRef.current.shift();
+      if (queueRef.current.length > 60) queueRef.current.shift();
+      ensureLoop();
     };
 
-    const onPointerMove = (e) => pushPoint(e.clientX, e.clientY);
+    const onPointerMove = (e) => {
+      if (e.pointerType === 'touch') return;
+      pushPoint(e.clientX, e.clientY);
+    };
     const onTouch = (e) => {
+      if (!isHeroInteractive()) return;
       if (touchFadeTimer) {
         clearTimeout(touchFadeTimer);
         touchFadeTimer = null;
@@ -114,16 +144,16 @@ export default function HeroLogo({
             clientY: t.clientY,
             active: false,
           });
-        }, 900);
+          ensureLoop();
+        }, 700);
       }
     };
+    const markRectsDirty = () => {
+      rectsDirty = true;
+    };
 
-    let lastTime = performance.now();
-    let rafId = 0;
-
-    const updateRowSpotlight = (rowEl, state, gradEl, groupEl, stopsArr, posFactor, opacityFactor, cStr, mStr) => {
-      if (!rowEl || !gradEl || !groupEl) return;
-      const rect = rowEl.getBoundingClientRect();
+    const updateRowSpotlight = (rect, state, gradEl, groupEl, stopsArr, posFactor, opacityFactor, cStr, mStr) => {
+      if (!rect || !gradEl || !groupEl) return;
       const pad = 170;
       const inZone =
         targetPoint.active &&
@@ -139,22 +169,35 @@ export default function HeroLogo({
       state.x = lerp(state.x, xPct, posFactor);
       state.y = lerp(state.y, yPct, posFactor);
       state.op = lerp(state.op, inZone ? 1 : 0, opacityFactor);
+      if (!inZone && state.op < 0.004) state.op = 0;
 
-      groupEl.setAttribute('opacity', state.op.toFixed(3));
+      const opStr = state.op === 0 ? '0' : state.op.toFixed(3);
+      if (opStr !== state.lastOp) {
+        state.lastOp = opStr;
+        groupEl.setAttribute('opacity', opStr);
+      }
       if (state.op > 0.01) {
         const cx = `${state.x.toFixed(2)}%`;
         const cy = `${state.y.toFixed(2)}%`;
-        gradEl.setAttribute('cx', cx);
-        gradEl.setAttribute('cy', cy);
-        gradEl.setAttribute('fx', cx);
-        gradEl.setAttribute('fy', cy);
+        if (cx !== state.lastCx) {
+          state.lastCx = cx;
+          gradEl.setAttribute('cx', cx);
+          gradEl.setAttribute('fx', cx);
+        }
+        if (cy !== state.lastCy) {
+          state.lastCy = cy;
+          gradEl.setAttribute('cy', cy);
+          gradEl.setAttribute('fy', cy);
+        }
         stopsArr[0]?.setAttribute('stop-color', cStr);
         stopsArr[1]?.setAttribute('stop-color', mStr);
         stopsArr[2]?.setAttribute('stop-color', mStr);
       }
     };
 
-    const tick = (now) => {
+    function tick(now) {
+      rafId = 0;
+      if (stopped) return;
       const dt = Math.min((now - lastTime) / 1000, 0.05);
       lastTime = now;
 
@@ -168,6 +211,13 @@ export default function HeroLogo({
         }
       }
 
+      if (!isHeroInteractive()) {
+        targetPoint = { clientX: 0, clientY: 0, active: false };
+        queueRef.current = [];
+      }
+
+      refreshRectsIfNeeded();
+
       const posFactor = 1 - Math.exp(-dt * 9.0);
       const opacityFactor = 1 - Math.exp(-dt * 5.0);
       const colorFactor = 1 - Math.exp(-dt * 2.4);
@@ -180,7 +230,7 @@ export default function HeroLogo({
       const mStr = `rgb(${Math.round(curMid[0])},${Math.round(curMid[1])},${Math.round(curMid[2])})`;
 
       updateRowSpotlight(
-        omegaRowRef.current,
+        omegaRect,
         omegaState,
         omegaGradRef.current,
         omegaSpotGroupRef.current,
@@ -191,7 +241,7 @@ export default function HeroLogo({
         mStr
       );
       updateRowSpotlight(
-        visionRowRef.current,
+        visionRect,
         visionState,
         visionGradRef.current,
         visionSpotGroupRef.current,
@@ -202,26 +252,36 @@ export default function HeroLogo({
         mStr
       );
 
-      rafId = requestAnimationFrame(tick);
-    };
+      // Sleep completely when spotlight has faded out and queue is empty (0% CPU/layout cost!)
+      const stillActive =
+        queueRef.current.length > 0 ||
+        targetPoint.active ||
+        omegaState.op > 0.004 ||
+        visionState.op > 0.004;
+      if (stillActive) {
+        rafId = requestAnimationFrame(tick);
+      }
+    }
 
-    window.addEventListener('mousemove', onPointerMove, { passive: true });
     window.addEventListener('pointerdown', onPointerMove, { passive: true });
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     window.addEventListener('touchstart', onTouch, { passive: true });
     window.addEventListener('touchmove', onTouch, { passive: true });
     window.addEventListener('touchend', onTouchEnd, { passive: true });
-    rafId = requestAnimationFrame(tick);
+    window.addEventListener('resize', markRectsDirty, { passive: true });
+    window.addEventListener('ov-hero-step', markRectsDirty);
 
     return () => {
-      window.removeEventListener('mousemove', onPointerMove);
+      stopped = true;
       window.removeEventListener('pointerdown', onPointerMove);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('touchstart', onTouch);
       window.removeEventListener('touchmove', onTouch);
       window.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('resize', markRectsDirty);
+      window.removeEventListener('ov-hero-step', markRectsDirty);
       if (touchFadeTimer) clearTimeout(touchFadeTimer);
-      cancelAnimationFrame(rafId);
+      if (rafId) cancelAnimationFrame(rafId);
     };
   }, []);
 

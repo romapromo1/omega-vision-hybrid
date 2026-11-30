@@ -157,7 +157,7 @@ export default function YandexSavesExperience({ autoStartAfterZoom = false }) {
   const [generatedReady, setGeneratedReady] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [runtimeError, setRuntimeError] = useState('');
-  const [tiltDot, setTiltDot] = useState({ x: 0, y: 0 });
+  const tiltDotRef = useRef(null);
   const [stageScale, setStageScale] = useState(() =>
     typeof window !== 'undefined' ? Math.min(window.innerWidth, (window.innerHeight * 9) / 16) / 2160 : 0.28
   );
@@ -227,15 +227,18 @@ export default function YandexSavesExperience({ autoStartAfterZoom = false }) {
     const height = Math.max(rect.height, 420);
     const aspect = width / height;
 
+    const isMobile =
+      typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
     const camera = new THREE.PerspectiveCamera(CAM_FOV, aspect, 0.1, 200);
     const renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
       alpha: false,
-      powerPreference: 'high-performance',
+      powerPreference: isMobile ? 'default' : 'high-performance',
     });
     renderer.setSize(width, height, false);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 1.75));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -263,7 +266,7 @@ export default function YandexSavesExperience({ autoStartAfterZoom = false }) {
     keyShadowLight.position.set(-1.55, 2.0, 2.55);
     keyShadowLight.target.position.set(0, -0.08, -0.24);
     keyShadowLight.castShadow = true;
-    keyShadowLight.shadow.mapSize.set(2048, 2048);
+    keyShadowLight.shadow.mapSize.set(isMobile ? 1024 : 2048, isMobile ? 1024 : 2048);
     keyShadowLight.shadow.radius = 4;
     keyShadowLight.shadow.camera.left = -1.6;
     keyShadowLight.shadow.camera.right = 1.6;
@@ -301,7 +304,7 @@ export default function YandexSavesExperience({ autoStartAfterZoom = false }) {
     pMat.dispose();
     pmrem.dispose();
 
-    const parallax = createHoloboxParallaxTracker({ damp: 7.5 });
+    const parallax = createHoloboxParallaxTracker({ damp: 10.5 });
     parallaxTrackerRef.current = parallax;
 
     // 3D Sub-groups for Start Saves, Team Balls, Labyrinth Stage
@@ -341,11 +344,12 @@ export default function YandexSavesExperience({ autoStartAfterZoom = false }) {
         norm.scale.setScalar(normScale);
         const clone = cachedSaveDecorTemplate.clone(true);
         clone.position.copy(center).multiplyScalar(-1);
+        const mats = [];
         clone.traverse((ch) => {
           if (ch.isMesh) {
             ch.castShadow = true;
             ch.receiveShadow = false;
-            ch.material = new THREE.MeshStandardMaterial({
+            const mat = new THREE.MeshStandardMaterial({
               color: 0x716cff,
               emissive: 0x2f2d66,
               roughness: 0.36,
@@ -353,13 +357,15 @@ export default function YandexSavesExperience({ autoStartAfterZoom = false }) {
               transparent: true,
               opacity: 1,
             });
+            ch.material = mat;
+            mats.push(mat);
           }
         });
         norm.add(clone);
         motion.add(norm);
         anchor.add(motion);
         startSavesGroup.add(anchor);
-        startSaveItems.push({ anchor, motion, phase: def.phase, exitDir: def.exitDir, basePos: def.pos.clone() });
+        startSaveItems.push({ anchor, motion, mats, phase: def.phase, exitDir: def.exitDir, basePos: def.pos.clone() });
       });
     };
 
@@ -780,9 +786,15 @@ export default function YandexSavesExperience({ autoStartAfterZoom = false }) {
     const topPlaneWorld = new THREE.Plane();
     const hitWorldVec = new THREE.Vector3();
     const hitLocalVec = new THREE.Vector3();
+    const selectedBallTarget = new THREE.Vector3(0, -0.02, 0.34);
 
     const tick = (now) => {
       if (disposed) return;
+      if (document.hidden) {
+        lastAt = now;
+        rafId = requestAnimationFrame(tick);
+        return;
+      }
       const dt = Math.min(0.05, Math.max(0.001, (now - lastAt) / 1000));
       lastAt = now;
 
@@ -825,20 +837,17 @@ export default function YandexSavesExperience({ autoStartAfterZoom = false }) {
           const w = waveT + item.phase;
           item.motion.position.set(Math.sin(w * 0.73) * 0.016, Math.sin(w) * 0.032, Math.cos(w * 0.6) * 0.018);
           item.motion.rotation.set(Math.sin(w * 0.67) * 0.05, Math.cos(w * 0.53) * 0.07, Math.sin(w * 0.79) * 0.04);
-          item.motion.traverse((c) => {
-            if (c.isMesh && c.material) c.material.opacity = 1;
-          });
+          for (let i = 0; i < item.mats.length; i++) item.mats[i].opacity = 1;
         });
       } else if (s.screen === 'transition') {
         if (!exitStartAt) exitStartAt = now;
         const prog = Math.min(1, (now - exitStartAt) / 1400);
         const eased = prog * prog * prog;
+        const op = Math.max(0, 1 - eased);
         startSaveItems.forEach((item) => {
           item.motion.position.x = item.exitDir * 0.65 * eased;
           item.motion.position.y += 0.02 * dt;
-          item.motion.traverse((c) => {
-            if (c.isMesh && c.material) c.material.opacity = Math.max(0, 1 - eased);
-          });
+          for (let i = 0; i < item.mats.length; i++) item.mats[i].opacity = op;
         });
       } else if (s.screen === 'team') {
         scene.background.setHex(0xf3f7ff);
@@ -855,7 +864,7 @@ export default function YandexSavesExperience({ autoStartAfterZoom = false }) {
         teamBalls.forEach((entry, tid) => {
           if (!activeSelectId) {
             const hoverTarget = s.hoveredTeam === tid ? 1.15 : 1.0;
-            entry.hoverScale = THREE.MathUtils.lerp(entry.hoverScale, hoverTarget, 0.16);
+            entry.hoverScale += (hoverTarget - entry.hoverScale) * (1 - Math.exp(-10 * dt));
             entry.root.scale.setScalar(entry.hoverScale);
             entry.root.position.copy(entry.basePos);
             entry.root.position.y += Math.sin(waveT - (tid === 'spain' ? 0 : 0.7)) * 0.02;
@@ -865,7 +874,7 @@ export default function YandexSavesExperience({ autoStartAfterZoom = false }) {
             const pSel = Math.min(1, (now - selectStartAt) / 1350);
             const eased = pSel < 0.5 ? 4 * pSel * pSel * pSel : 1 - Math.pow(-2 * pSel + 2, 3) / 2;
             if (tid === activeSelectId) {
-              entry.root.position.lerpVectors(entry.basePos, new THREE.Vector3(0, -0.02, 0.34), eased);
+              entry.root.position.lerpVectors(entry.basePos, selectedBallTarget, eased);
               entry.root.scale.setScalar(THREE.MathUtils.lerp(entry.hoverScale, 1.65, eased));
               entry.root.rotation.y = Math.PI * 2 * eased;
               entry.mats.forEach((m) => (m.opacity = 1));
@@ -932,6 +941,9 @@ export default function YandexSavesExperience({ autoStartAfterZoom = false }) {
 
           s.tiltInput.x = currentRoll;
           s.tiltInput.y = currentPitch;
+          if (tiltDotRef.current) {
+            tiltDotRef.current.style.transform = `translate3d(${(currentRoll * 30).toFixed(1)}px, ${(currentPitch * 30).toFixed(1)}px, 0) translate(-50%, -50%)`;
+          }
 
           physicsWorld.gravity = {
             x: currentRoll * 32.0,
@@ -1039,7 +1051,12 @@ export default function YandexSavesExperience({ autoStartAfterZoom = false }) {
       if (k === 'a' || e.key === 'ArrowLeft') stateRef.current.keys.left = false;
       if (k === 'd' || e.key === 'ArrowRight') stateRef.current.keys.right = false;
     };
-    const labyrinthGyroDecoder = createQuaternionGyroDecoder({ deadbandDeg: 1.2, smoothing: 0.4 });
+    const labyrinthGyroDecoder = createQuaternionGyroDecoder({
+      deadbandDeg: 0.6,
+      responseHz: 20,
+      maxRangeDeg: 0,
+      driftRecenterSec: 0,
+    });
     const onGyro = (e) => {
       if (stateRef.current.screen !== 'labyrinth' || stateRef.current.labyrinthPhase !== 'playing') {
         labyrinthGyroDecoder.recalibrate();
@@ -1061,15 +1078,6 @@ export default function YandexSavesExperience({ autoStartAfterZoom = false }) {
       window.removeEventListener('deviceorientation', onGyro);
     };
   }, []);
-
-  // Poll tiny tilt indicator dot during active play
-  useEffect(() => {
-    if (screen !== 'labyrinth' || labyrinthPhase !== 'playing') return undefined;
-    const id = setInterval(() => {
-      setTiltDot({ ...stateRef.current.tiltInput });
-    }, 50);
-    return () => clearInterval(id);
-  }, [screen, labyrinthPhase]);
 
   // Step 1 -> Step 2 (Team Selection)
   const handleStart = useCallback(() => {
@@ -1218,6 +1226,9 @@ export default function YandexSavesExperience({ autoStartAfterZoom = false }) {
   // Mouse / Touch weight lever mapped onto the top surface of the maze walls
   const handleStagePointerTilt = useCallback((e) => {
     if (stateRef.current.screen !== 'labyrinth' || stateRef.current.labyrinthPhase !== 'playing') return;
+    // When smartphone gyroscope is active, ignore incidental touch taps on HUD/buttons so touch never fights gyro
+    if (e.pointerType === 'touch' && stateRef.current.gyroTilt.active) return;
+    if (e.target && typeof e.target.closest === 'function' && e.target.closest('button')) return;
     if (!containerRef.current) return;
     const r = containerRef.current.getBoundingClientRect();
     const ndcX = ((e.clientX - r.left) / Math.max(r.width, 1)) * 2 - 1;
@@ -1239,6 +1250,8 @@ export default function YandexSavesExperience({ autoStartAfterZoom = false }) {
       ref={containerRef}
       onPointerMove={handleStagePointerTilt}
       onPointerDown={handleStagePointerTilt}
+      onPointerUp={handleStagePointerLeave}
+      onPointerCancel={handleStagePointerLeave}
       onPointerLeave={handleStagePointerLeave}
       className="relative h-full w-full overflow-hidden select-none"
       style={{ fontFamily: "'YS Text Cond', 'Onest', sans-serif" }}
@@ -1706,12 +1719,14 @@ export default function YandexSavesExperience({ autoStartAfterZoom = false }) {
                   style={{ width: '92px', height: '92px', border: '4px solid rgba(113,108,255,0.5)' }}
                 >
                   <div
-                    className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#716CFF]"
+                    ref={tiltDotRef}
+                    className="absolute rounded-full bg-[#716CFF] will-change-transform"
                     style={{
                       width: '32px',
                       height: '32px',
-                      left: `${50 + tiltDot.x * 36}%`,
-                      top: `${50 + tiltDot.y * 36}%`,
+                      left: '50%',
+                      top: '50%',
+                      transform: 'translate3d(0px, 0px, 0) translate(-50%, -50%)',
                     }}
                   />
                 </div>

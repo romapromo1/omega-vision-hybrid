@@ -30,15 +30,18 @@ export default function AmbientInteractiveStage({ mode = 'holo-portal' }) {
     const h = Math.max(r.height, 420);
     const aspect = w / h;
 
+    const isMobile =
+      typeof navigator !== 'undefined' && /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+
     const camera = new THREE.PerspectiveCamera(CAM_FOV, aspect, 0.1, 150);
     const renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
       alpha: false,
-      powerPreference: 'high-performance',
+      powerPreference: isMobile ? 'default' : 'high-performance',
     });
     renderer.setSize(w, h, false);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 1.75));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -62,7 +65,7 @@ export default function AmbientInteractiveStage({ mode = 'holo-portal' }) {
     keyLight.position.set(-1.35, 1.9, 2.6);
     keyLight.target.position.set(0, -0.08, -0.24);
     keyLight.castShadow = true;
-    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.mapSize.set(isMobile ? 1024 : 2048, isMobile ? 1024 : 2048);
     keyLight.shadow.radius = 4;
     keyLight.shadow.camera.left = -1.6;
     keyLight.shadow.camera.right = 1.6;
@@ -165,7 +168,7 @@ export default function AmbientInteractiveStage({ mode = 'holo-portal' }) {
       });
     }
 
-    const parallax = createHoloboxParallaxTracker({ damp: 7.5 });
+    const parallax = createHoloboxParallaxTracker({ damp: 10.5 });
 
     const onResize = () => {
       if (!host) return;
@@ -184,6 +187,11 @@ export default function AmbientInteractiveStage({ mode = 'holo-portal' }) {
     let lastAt = performance.now();
     const tick = (now) => {
       if (disposed) return;
+      if (document.hidden) {
+        lastAt = now;
+        rafId = requestAnimationFrame(tick);
+        return;
+      }
       const dt = Math.min(0.05, Math.max(0.001, (now - lastAt) / 1000));
       lastAt = now;
 
@@ -193,9 +201,10 @@ export default function AmbientInteractiveStage({ mode = 'holo-portal' }) {
       pulseRef.current = Math.max(0, pulseRef.current - dt * 1.6);
       const burst = 1 + pulseRef.current * 0.22;
 
+      const rotAlpha = 1 - Math.exp(-8.0 * dt);
       coreGroup.rotation.y += dt * (0.55 + pulseRef.current * 2.2);
-      coreGroup.rotation.x = THREE.MathUtils.lerp(coreGroup.rotation.x, -p.y * 0.35, 0.1);
-      coreGroup.rotation.z = THREE.MathUtils.lerp(coreGroup.rotation.z, p.x * 0.35, 0.1);
+      coreGroup.rotation.x += (-p.y * 0.35 - coreGroup.rotation.x) * rotAlpha;
+      coreGroup.rotation.z += (p.x * 0.35 - coreGroup.rotation.z) * rotAlpha;
       coreGroup.position.y = Math.sin(now * 0.0016) * 0.035;
       coreGroup.scale.setScalar(burst * 0.3 * (camera.aspect < 0.75 ? 0.85 : 1.0));
 
