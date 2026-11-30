@@ -410,6 +410,8 @@ export function createHoloboxParallaxTracker({ damp = 7.5 } = {}) {
     gyroY: 0,
     hasGyro: false,
     baselineBeta: null,
+    baselineGamma: null,
+    prevGamma: null,
     x: 0,
     y: 0,
   };
@@ -423,10 +425,21 @@ export function createHoloboxParallaxTracker({ damp = 7.5 } = {}) {
 
   const onDeviceOrientation = (e) => {
     if (typeof e.gamma !== 'number' || typeof e.beta !== 'number') return;
-    if (state.baselineBeta === null) state.baselineBeta = e.beta;
+    if (Math.abs(e.gamma) < 0.01 && Math.abs(e.beta) < 0.01) return;
+    if (state.baselineBeta === null || state.baselineGamma === null) {
+      state.baselineBeta = e.beta;
+      state.baselineGamma = THREE.MathUtils.clamp(e.gamma, -15, 15);
+      state.prevGamma = e.gamma;
+      return;
+    }
+    if (state.prevGamma !== null && Math.abs(e.gamma - state.prevGamma) > 35) {
+      state.prevGamma = e.gamma;
+      return;
+    }
+    state.prevGamma = e.gamma;
     state.hasGyro = true;
     // Inverted horizontal parity: turning phone left makes scene reveal more of its left side
-    state.gyroX = -THREE.MathUtils.clamp(e.gamma / 24, -1, 1);
+    state.gyroX = -THREE.MathUtils.clamp((e.gamma - state.baselineGamma) / 24, -1, 1);
     state.gyroY = THREE.MathUtils.clamp((e.beta - state.baselineBeta) / 24, -1, 1);
   };
 

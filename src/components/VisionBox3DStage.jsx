@@ -786,10 +786,12 @@ function VisionBoxModel({
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);
     const ps = pointerStateRef.current;
+    const activeNx = ps.hasGyro ? ps.gyroNx : ps.nx;
+    const activeNy = ps.hasGyro ? ps.gyroNy : ps.ny;
 
-    // Smooth cursor world target placed slightly behind & left/right of VisionBox (Z = -0.85)
-    const targetX = THREE.MathUtils.clamp(ps.nx * 2.1, -2.0, 2.0);
-    const targetY = THREE.MathUtils.clamp(ps.ny * 1.15, -0.9, 1.25);
+    // Smooth cursor/gyro world target placed slightly behind & left/right of VisionBox (Z = -0.82)
+    const targetX = THREE.MathUtils.clamp(activeNx * 2.1, -2.0, 2.0);
+    const targetY = THREE.MathUtils.clamp(activeNy * 1.15, -0.9, 1.25);
     cursorTargetVec.set(targetX, targetY, -0.82);
     cursorUniforms.uCursorPos.value.lerp(cursorTargetVec, Math.min(1, dt * 8.0));
 
@@ -824,10 +826,10 @@ function VisionBoxModel({
 
     const zoomT = zoomProgressRef?.current ?? 0;
 
-    // Smoothly orient toward cursor in Hero tiltOnly mode so outer side faces appear clearly on parallax
+    // Smoothly orient toward active pointer or gyroscope in Hero tiltOnly mode
     if (tiltOnly && tiltGroupRef.current) {
-      const targetRotY = zoomT > 0 ? 0 : THREE.MathUtils.clamp(ps.nx * 0.28, -0.34, 0.34);
-      const targetRotX = zoomT > 0 ? 0 : THREE.MathUtils.clamp(-ps.ny * 0.08, -0.1, 0.1);
+      const targetRotY = zoomT > 0 ? 0 : THREE.MathUtils.clamp(activeNx * 0.28, -0.34, 0.34);
+      const targetRotX = zoomT > 0 ? 0 : THREE.MathUtils.clamp(-activeNy * 0.08, -0.1, 0.1);
       tiltGroupRef.current.rotation.y = THREE.MathUtils.lerp(
         tiltGroupRef.current.rotation.y,
         targetRotY,
@@ -1026,7 +1028,14 @@ const VisionBox3DStage = React.memo(function VisionBox3DStage({
   const stageRef = useRef(null);
   const viewportBoxRef = useRef(null);
   const dropdownRef = useRef(null);
-  const pointerStateRef = useRef({ nx: tiltOnly ? 0.0 : -0.75, ny: tiltOnly ? 0.0 : 0.15, energy: 0.0 });
+  const pointerStateRef = useRef({
+    nx: tiltOnly ? 0.0 : -0.75,
+    ny: tiltOnly ? 0.0 : 0.15,
+    gyroNx: 0.0,
+    gyroNy: 0.0,
+    hasGyro: false,
+    energy: 0.0,
+  });
   const zoomProgressRef = useRef(0);
   const dwellTimerRef = useRef(null);
   const zoomRafRef = useRef(null);
@@ -1128,12 +1137,18 @@ const VisionBox3DStage = React.memo(function VisionBox3DStage({
     loadVisionBoxGLB().catch(() => {});
   }, []);
 
-  // Track mouse, mobile touch & mobile gyroscope across window to drive 3D parallax & rim reflections
+  // Track desktop mouse & mobile gyroscope cleanly without touch/synthetic-mouse fighting gyro
   useEffect(() => {
     let baseBeta = null;
+    let baseGamma = null;
+    let prevRawGamma = null;
+    let gyroSamples = 0;
+    let lastTouchAt = 0;
     let iosPermRequested = false;
 
     const updateFromClient = (clientX, clientY) => {
+      // Ignore synthetic mousemove events fired right after touch taps on mobile
+      if (Date.now() - lastTouchAt < 900) return;
       const rect = stageRef.current?.getBoundingClientRect();
       if (!rect) return;
       const cx = rect.left + rect.width * 0.5;
@@ -1142,6 +1157,7 @@ const VisionBox3DStage = React.memo(function VisionBox3DStage({
       const ny = -(clientY - cy) / Math.max(rect.height * 0.5, 1);
       // Respond whenever pointer is in or near the VisionBox half of the screen
       if (Math.abs(nx) < 1.8 && Math.abs(ny) < 1.5) {
+        pointerStateRef.current.hasGyro = false;
         pointerStateRef.current.nx = THREE.MathUtils.clamp(nx, -1.2, 1.2);
         pointerStateRef.current.ny = THREE.MathUtils.clamp(ny, -1.0, 1.0);
         pointerStateRef.current.energy = 1.0;
@@ -1150,14 +1166,42 @@ const VisionBox3DStage = React.memo(function VisionBox3DStage({
 
     const onDeviceOrientation = (e) => {
       if (typeof e.gamma !== 'number' || typeof e.beta !== 'number') return;
-      if (baseBeta === null) baseBeta = e.beta;
-      // Inverted relative to prior (-gamma): turning phone left/right matches expected Hero VisionBox rotation
-      pointerStateRef.current.nx = THREE.MathUtils.clamp(e.gamma / 22, -1.2, 1.2);
-      pointerStateRef.current.ny = THREE.MathUtils.clamp((e.beta - baseBeta) / 24, -1.0, 1.0);
+      // Ignore stationary zero-jitter or phantom desktop orientation ticks
+      if (Math.abs(e.gamma) < 0.01 && Math.abs(e.beta) < 0.01) return;
+
+      if (baseBeta === null || baseGamma === null) {
+        baseBeta = e.beta;
+        baseGamma = THREE.MathUtils.clamp(e.gamma, -25, 25);
+        prevRawGamma = e.gamma;
+        return;
+      }
+
+      // Guard sudden Euler discontinuity when upright phone beta crosses ~90 deg
+      if (prevRawGamma !== null && Math.abs(e.gamma - prevRawGamma) > 35) {
+        prevRawGamma = e.gamma;
+        return;
+      }
+      prevRawGamma = e.gamma;
+
+      const dGamma = e.gamma - baseGamma;
+      const dBeta = e.beta - baseBeta;
+      gyroSamples += 1;
+      if (gyroSamples >= 2 && (Math.abs(dGamma) > 1.0 || Math.abs(dBeta) > 1.0)) {
+        pointerStateRef.current.hasGyro = true;
+      }
+      if (!pointerStateRef.current.hasGyro) return;
+
+      // Deadband 1.0 deg keeps VisionBox rock-steady when holding phone still
+      const deadG = Math.abs(dGamma) < 1.0 ? 0 : dGamma - Math.sign(dGamma) * 1.0;
+      const deadB = Math.abs(dBeta) < 1.0 ? 0 : dBeta - Math.sign(dBeta) * 1.0;
+
+      pointerStateRef.current.gyroNx = THREE.MathUtils.clamp(deadG / 22, -1.2, 1.2);
+      pointerStateRef.current.gyroNy = THREE.MathUtils.clamp(deadB / 24, -1.0, 1.0);
       pointerStateRef.current.energy = Math.max(pointerStateRef.current.energy, 0.7);
     };
 
     const maybeRequestIosGyro = () => {
+      lastTouchAt = Date.now();
       if (iosPermRequested) return;
       if (
         typeof DeviceOrientationEvent !== 'undefined' &&
@@ -1168,26 +1212,18 @@ const VisionBox3DStage = React.memo(function VisionBox3DStage({
       }
     };
 
-    const onMouseMove = (e) => updateFromClient(e.clientX, e.clientY);
-    const onTouchStart = (e) => {
-      maybeRequestIosGyro();
-      const t = e.touches?.[0];
-      if (t) updateFromClient(t.clientX, t.clientY);
-    };
-    const onTouchMove = (e) => {
-      const t = e.touches?.[0];
-      if (t) updateFromClient(t.clientX, t.clientY);
+    const onMouseMove = (e) => {
+      if (e.sourceCapabilities?.firesTouchEvents) return;
+      updateFromClient(e.clientX, e.clientY);
     };
 
     window.addEventListener('mousemove', onMouseMove, { passive: true });
-    window.addEventListener('touchstart', onTouchStart, { passive: true });
-    window.addEventListener('touchmove', onTouchMove, { passive: true });
+    window.addEventListener('touchstart', maybeRequestIosGyro, { passive: true });
     window.addEventListener('pointerdown', maybeRequestIosGyro, { passive: true });
     window.addEventListener('deviceorientation', onDeviceOrientation, { passive: true });
     return () => {
       window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('touchstart', onTouchStart);
-      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('touchstart', maybeRequestIosGyro);
       window.removeEventListener('pointerdown', maybeRequestIosGyro);
       window.removeEventListener('deviceorientation', onDeviceOrientation);
     };
