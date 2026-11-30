@@ -1,7 +1,7 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Canvas, useFrame } from '@react-three/fiber';
-import { ContactShadows, Environment, OrbitControls } from '@react-three/drei';
+import { ContactShadows, Environment, Lightformer, OrbitControls } from '@react-three/drei';
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -623,7 +623,7 @@ function InnerFloatingObject({ mode = 'sculpture', onStartInteractive }) {
 function createSpeakerGrilleTexture() {
   if (typeof document === 'undefined') return null;
   const w = 512;
-  const h = 128;
+  const h = 160;
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -631,24 +631,32 @@ function createSpeakerGrilleTexture() {
   if (!ctx) return null;
 
   ctx.clearRect(0, 0, w, h);
-  const cols = 30;
-  const rows = 8;
+  const cols = 16;
+  const rows = 5;
   const cellW = w / cols;
   const cellH = h / rows;
+  const pad = Math.min(cellW, cellH) * 0.14;
 
+  ctx.fillStyle = 'rgba(10, 12, 18, 0.92)';
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
-      const cx = (c + (r % 2 === 0 ? 0.5 : 1.0)) * cellW;
-      const cy = (r + 0.5) * cellH;
-      if (cx > w - cellW * 0.3) continue;
-      const rad = Math.min(cellW, cellH) * 0.27;
-      const grad = ctx.createRadialGradient(cx, cy, rad * 0.15, cx, cy, rad * 1.15);
-      grad.addColorStop(0, 'rgba(6, 7, 10, 0.95)');
-      grad.addColorStop(0.75, 'rgba(10, 11, 16, 0.85)');
-      grad.addColorStop(1, 'rgba(10, 11, 16, 0)');
-      ctx.fillStyle = grad;
+      const x0 = c * cellW + pad;
+      const y0 = r * cellH + pad;
+      const x1 = (c + 1) * cellW - pad;
+      const y1 = (r + 1) * cellH - pad;
+      // Match original CAD square divided diagonally into 2 crisp anti-aliased triangles
       ctx.beginPath();
-      ctx.arc(cx, cy, rad * 1.15, 0, Math.PI * 2);
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1 - pad * 0.6, y0);
+      ctx.lineTo(x0, y1 - pad * 0.6);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x1, y0 + pad * 0.6);
+      ctx.lineTo(x0 + pad * 0.6, y1);
+      ctx.closePath();
       ctx.fill();
     }
   }
@@ -742,11 +750,12 @@ function VisionBoxModel({
       if (child.isMesh) {
         const matName = child.material?.name || '';
         const objName = child.name || '';
-        // Hide front cover glass AND high-frequency sub-pixel lattice grilles (replaced below by mipmapped acoustic decals with zero shimmer)
+        // Hide front glazing AND high-frequency sub-pixel 3D perforated grille meshes (replaced by mipmapped decals so mobile has zero shimmer)
         if (
           matName.includes('Anti-reflective front glazing') ||
+          objName.includes('Optical_cover_glass') ||
           objName.includes('Optical cover glass') ||
-          objName.includes('perforated grille')
+          objName.toLowerCase().includes('perforated')
         ) {
           child.visible = false;
           return;
@@ -857,9 +866,32 @@ function VisionBoxModel({
           </group>
         )}
 
-        {/* Rear vent grilles only (front speaker lattices come cleanly from the original CAD mesh without extra dots) */}
+        {/* Clean Mipmapped Triangular Speaker & Rear Vent Grilles (zero sub-pixel aliasing on phones) */}
         {speakerTex && (
           <group>
+            {/* Front left & right stereo speaker grilles matching exact GLB coordinates */}
+            <mesh position={[-0.28, 2.134, 0.3008]}>
+              <planeGeometry args={[0.27, 0.088]} />
+              <meshStandardMaterial
+                map={speakerTex}
+                transparent
+                roughness={0.88}
+                metalness={0.04}
+                polygonOffset
+                polygonOffsetFactor={-1}
+              />
+            </mesh>
+            <mesh position={[0.28, 2.134, 0.3008]}>
+              <planeGeometry args={[0.27, 0.088]} />
+              <meshStandardMaterial
+                map={speakerTex}
+                transparent
+                roughness={0.88}
+                metalness={0.04}
+                polygonOffset
+                polygonOffsetFactor={-1}
+              />
+            </mesh>
             {/* Rear top & bottom vent grilles */}
             <mesh position={[0, 2.085, -0.2968]} rotation={[0, Math.PI, 0]}>
               <planeGeometry args={[0.88, 0.09]} />
@@ -904,89 +936,53 @@ function VisionBoxModel({
   );
 }
 
-/* Smooth Procedural 360° HalfFloat Equirectangular HDR Studio Map (wide band curves prevent high-frequency edge shimmer) */
-function createStudioHDRTexture() {
-  const width = 256;
-  const height = 128;
-  const data = new Uint16Array(width * height * 4);
-  const toHalf = THREE.DataUtils.toHalfFloat;
-
-  for (let y = 0; y < height; y++) {
-    const v = y / (height - 1);
-    const phi = (v - 0.5) * Math.PI;
-    const cosPhi = Math.cos(phi);
-    const sinPhi = Math.sin(phi);
-
-    for (let x = 0; x < width; x++) {
-      const u = x / width;
-      const theta = (u - 0.5) * Math.PI * 2;
-
-      let r = 0.04;
-      let g = 0.044;
-      let b = 0.062;
-
-      if (sinPhi < 0) {
-        const floorFactor = Math.pow(-sinPhi, 0.75);
-        r += 0.09 * floorFactor;
-        g += 0.11 * floorFactor;
-        b += 0.16 * floorFactor;
-      }
-
-      // Wide smooth horizon wave (soft gallery ribbon without narrow aliasing spikes)
-      const horizonWave = 0.06 + 0.14 * Math.sin(theta * 2.0 + 0.6);
-      const distHorizon = Math.abs(phi - horizonWave);
-      const bandHorizon = Math.exp(-(distHorizon * distHorizon) / 0.022);
-      const louverMod = 0.4 + 0.6 * Math.pow(Math.max(Math.sin(theta * 3.0 + phi * 1.5), 0), 1.6);
-      r += bandHorizon * louverMod * 2.2;
-      g += bandHorizon * louverMod * 2.4;
-      b += bandHorizon * louverMod * 3.0;
-
-      // Soft sweeping gallery skylight curve
-      const diagPhase = Math.sin(theta * 2.0 + phi * 3.0);
-      if (sinPhi > 0.05 && diagPhase > 0.45) {
-        const rib = Math.pow((diagPhase - 0.45) / 0.55, 2.0) * Math.pow(cosPhi, 0.5);
-        r += rib * 3.4;
-        g += rib * 3.6;
-        b += rib * 4.2;
-      }
-
-      // Broadened soft studio specular arcs (smooth highlights during motion — zero moire sparkle)
-      const blade1 = Math.exp(-Math.pow(theta - 1.15, 2) / 0.048) * cosPhi;
-      const blade2 = Math.exp(-Math.pow(theta + 1.25, 2) / 0.052) * cosPhi;
-      const bladeRear = Math.exp(-Math.pow(Math.abs(theta) - 2.55, 2) / 0.058) * cosPhi;
-      r += blade1 * 4.6 + blade2 * 3.2 + bladeRear * 3.0;
-      g += blade1 * 4.8 + blade2 * 3.4 + bladeRear * 3.2;
-      b += blade1 * 5.2 + blade2 * 4.2 + bladeRear * 4.3;
-
-      const violetRim =
-        Math.exp(-Math.pow(theta + 2.05, 2) / 0.18) * Math.exp(-Math.pow(phi + 0.12, 2) / 0.1);
-      const cobaltRim =
-        Math.exp(-Math.pow(theta - 2.15, 2) / 0.2) * Math.exp(-Math.pow(phi - 0.18, 2) / 0.1);
-      r += violetRim * 2.2 + cobaltRim * 0.45;
-      g += violetRim * 0.35 + cobaltRim * 0.95;
-      b += violetRim * 2.7 + cobaltRim * 3.2;
-
-      const idx = (y * width + x) * 4;
-      data[idx] = toHalf(Math.min(r, 12.0));
-      data[idx + 1] = toHalf(Math.min(g, 12.0));
-      data[idx + 2] = toHalf(Math.min(b, 12.0));
-      data[idx + 3] = toHalf(1.0);
-    }
-  }
-
-  const tex = new THREE.DataTexture(data, width, height, THREE.RGBAFormat, THREE.HalfFloatType);
-  tex.mapping = THREE.EquirectangularReflectionMapping;
-  tex.magFilter = THREE.LinearFilter;
-  tex.minFilter = THREE.LinearFilter;
-  tex.generateMipmaps = false;
-  tex.needsUpdate = true;
-  return tex;
-}
-
+/* Clean PMREM Studio Environment via smooth softbox Lightformers (zero HalfFloat banding or shimmer on mobile GPUs) */
 function ArchitecturalHDRStudio() {
-  const hdrTex = useMemo(() => createStudioHDRTexture(), []);
-  useEffect(() => () => hdrTex.dispose(), [hdrTex]);
-  return <Environment map={hdrTex} />;
+  return (
+    <Environment resolution={256} frames={1}>
+      <color attach="background" args={['#0c0d14']} />
+      <Lightformer
+        form="rect"
+        intensity={2.4}
+        color="#f5f8ff"
+        scale={[10, 6, 1]}
+        position={[0, 6, 4]}
+        target={[0, 0, 0]}
+      />
+      <Lightformer
+        form="rect"
+        intensity={3.2}
+        color="#ffffff"
+        scale={[6, 12, 1]}
+        position={[7, 2, 4]}
+        target={[0, 0, 0]}
+      />
+      <Lightformer
+        form="rect"
+        intensity={2.2}
+        color="#e4ecff"
+        scale={[6, 12, 1]}
+        position={[-7, 2, 3]}
+        target={[0, 0, 0]}
+      />
+      <Lightformer
+        form="rect"
+        intensity={1.6}
+        color="#bf56ff"
+        scale={[8, 4, 1]}
+        position={[-5, 1, -6]}
+        target={[0, 0, 0]}
+      />
+      <Lightformer
+        form="rect"
+        intensity={1.4}
+        color="#4f6eff"
+        scale={[8, 4, 1]}
+        position={[5, -1, -6]}
+        target={[0, 0, 0]}
+      />
+    </Environment>
+  );
 }
 
 const VisionBox3DStage = React.memo(function VisionBox3DStage({
@@ -1129,9 +1125,9 @@ const VisionBox3DStage = React.memo(function VisionBox3DStage({
     const onDeviceOrientation = (e) => {
       if (typeof e.gamma !== 'number' || typeof e.beta !== 'number') return;
       if (baseBeta === null) baseBeta = e.beta;
-      // Inverted horizontal parity matching fullscreen Holobox: turning phone left opens left side of scene
-      pointerStateRef.current.nx = THREE.MathUtils.clamp(-e.gamma / 22, -1.2, 1.2);
-      pointerStateRef.current.ny = THREE.MathUtils.clamp(-(e.beta - baseBeta) / 24, -1.0, 1.0);
+      // Inverted relative to prior (-gamma): turning phone left/right matches expected Hero VisionBox rotation
+      pointerStateRef.current.nx = THREE.MathUtils.clamp(e.gamma / 22, -1.2, 1.2);
+      pointerStateRef.current.ny = THREE.MathUtils.clamp((e.beta - baseBeta) / 24, -1.0, 1.0);
       pointerStateRef.current.energy = Math.max(pointerStateRef.current.energy, 0.7);
     };
 
@@ -1191,7 +1187,7 @@ const VisionBox3DStage = React.memo(function VisionBox3DStage({
         <WebGLErrorBoundary>
           <Canvas
             shadows="soft"
-            dpr={isMobile ? [1.25, 1.75] : [1.5, 2]}
+            dpr={isMobile ? [2, 2.75] : [1.5, 2.25]}
             camera={{
               position: tiltOnly ? [0.0, 0.08, 8.4] : [0.68, 0.18, 4.15],
               fov: tiltOnly ? 21.8 : 36,
@@ -1213,16 +1209,16 @@ const VisionBox3DStage = React.memo(function VisionBox3DStage({
               intensity={2.65}
               color="#FFFDFB"
               castShadow
-              shadow-mapSize={[2048, 2048]}
+              shadow-mapSize={isMobile ? [1024, 1024] : [2048, 2048]}
               shadow-camera-near={0.5}
               shadow-camera-far={12}
               shadow-camera-left={-1.05}
               shadow-camera-right={1.05}
               shadow-camera-top={1.35}
               shadow-camera-bottom={-1.35}
-              shadow-bias={-0.00025}
-              shadow-normalBias={0.008}
-              shadow-radius={3}
+              shadow-bias={-0.0006}
+              shadow-normalBias={0.02}
+              shadow-radius={2.5}
             />
 
             {/* Subdued Side/Rear Sculptural Rim Lights (won't wash out inner cast shadows) */}

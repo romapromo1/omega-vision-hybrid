@@ -279,6 +279,8 @@ const HomePage = React.memo(function HomePage({ onNavigate, onPlayReel, onSelect
       heroStepRef.current = nextStep;
       // Lock scroll for entire duration of the unified 2-part reveal (~1.85s) so page doesn't scroll until fully finished
       heroLockUntilRef.current = performance.now() + (nextStep === 1 ? 1950 : 1450);
+      document.body.dataset.heroLocking = 'true';
+      if (window.scrollY > 0) window.scrollTo(0, 0);
 
       if (heroTweenRef.current) heroTweenRef.current.kill();
       const L = getHeroLayout();
@@ -287,6 +289,7 @@ const HomePage = React.memo(function HomePage({ onNavigate, onPlayReel, onSelect
       const tl = gsap.timeline({
         onComplete: () => {
           heroLockUntilRef.current = performance.now() + 180;
+          delete document.body.dataset.heroLocking;
           syncStepEvent(nextStep);
         },
       });
@@ -371,20 +374,20 @@ const HomePage = React.memo(function HomePage({ onNavigate, onPlayReel, onSelect
 
     const onTouchMove = (e) => {
       if (document.body.dataset.immersiveOpen === 'true') return;
-      if (touchStartY === null || window.scrollY > 4) return;
+      if (touchStartY === null || window.scrollY > 16) return;
       const curY = e.touches?.[0]?.clientY;
       if (curY === undefined) return;
       const now = performance.now();
-      if (now < heroLockUntilRef.current) {
-        e.preventDefault();
-        return;
-      }
       const dy = touchStartY - curY; // positive = swipe up (scroll down)
-      if (dy > 24 && heroStepRef.current < 1) {
+      if (heroStepRef.current === 0 || now < heroLockUntilRef.current) {
+        if (Math.abs(dy) > 4) e.preventDefault();
+      }
+      if (now < heroLockUntilRef.current) return;
+      if (dy > 14 && heroStepRef.current < 1) {
         e.preventDefault();
         touchStartY = curY;
         transitionHeroStep(1);
-      } else if (dy < -24 && heroStepRef.current > 0) {
+      } else if (dy < -14 && heroStepRef.current > 0) {
         e.preventDefault();
         touchStartY = curY;
         transitionHeroStep(0);

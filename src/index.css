@@ -193,6 +193,13 @@ header a {
   animation: marqueeScroll 28s linear infinite;
 }
 
+/* Prevent browser native swipe-scroll past top Hero while waiting for OMEGA/VISION reveal */
+body[data-hero-step="0"] #top,
+body[data-hero-locking="true"] #top {
+  touch-action: none;
+  overscroll-behavior: none;
+}
+
 /* Smoothly fade navbar & surrounding page chrome as VisionBox drives forward fullscreen */
 body[data-immersive-zooming="true"] header,
 body[data-immersive-open="true"] header {
