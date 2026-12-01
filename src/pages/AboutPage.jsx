@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { Play } from 'lucide-react';
@@ -10,10 +10,10 @@ gsap.registerPlugin(ScrollTrigger);
 
 const SERVICE_IMAGES = [
   './media/projects/visionbox-showroom-hero.jpg',
-  './media/visionbox-auto-configurator.jpg',
-  './media/event-ai-photo-avatar.jpg',
   './media/event-wheel-of-fortune.jpg',
   './media/event-ai-ambassador.jpg',
+  './media/visionbox-auto-configurator.jpg',
+  './media/padel-lunda-wide.jpg',
 ];
 
 const DEPARTMENTS = [
@@ -25,7 +25,6 @@ const DEPARTMENTS = [
 
 export default function AboutPage({ onNavigate, onPlayReel }) {
   const rootRef = useRef(null);
-  const [selectedService, setSelectedService] = useState(null);
 
   useEffect(() => {
     const prefersReduced =
@@ -90,34 +89,41 @@ export default function AboutPage({ onNavigate, onPlayReel }) {
           {ABOUT_SERVICES.map((srv, idx) => {
             const colSpan = idx < 3 ? 'md:col-span-2' : 'md:col-span-3';
             const img = SERVICE_IMAGES[idx];
-            const isExpanded = selectedService === srv.num;
+            const openServiceModal = () =>
+              onPlayReel?.({
+                title: srv.title,
+                subtitle: srv.short,
+                detail: srv.detail,
+                image: img,
+                duration: '0:42',
+              });
 
             return (
               <div
                 key={srv.num}
-                onClick={() => setSelectedService(isExpanded ? null : srv.num)}
+                onClick={openServiceModal}
                 role="button"
                 tabIndex={0}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
-                    setSelectedService(isExpanded ? null : srv.num);
+                    openServiceModal();
                   }
                 }}
                 data-no-fluid
-                className={`${colSpan} group relative min-h-[16rem] sm:min-h-[19rem] overflow-hidden rounded-2xl border border-white/15 bg-[#121216] p-6 flex flex-col justify-between transition-colors hover:border-[#BF56FF]/60`}
+                className={`${colSpan} group relative h-[20.5rem] sm:h-[22.5rem] overflow-hidden rounded-2xl border border-white/15 bg-[#121216] p-6 flex flex-col justify-between cursor-pointer transition-colors hover:border-[#BF56FF]/60`}
               >
                 <img
                   src={img}
                   alt={srv.title}
                   loading="lazy"
-                  className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-55 grayscale transition-all duration-500 group-hover:scale-105 group-hover:grayscale-0 group-hover:opacity-80"
+                  className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-55 grayscale transition-all duration-500 group-hover:scale-105 group-hover:grayscale-0 group-hover:opacity-75"
                 />
                 <div
-                  className="pointer-events-none absolute inset-0"
+                  className="pointer-events-none absolute inset-0 transition-opacity duration-300"
                   style={{
                     background:
-                      'linear-gradient(180deg, rgba(0,0,0,0.28) 0%, rgba(0,0,0,0.82) 100%)',
+                      'linear-gradient(180deg, rgba(0,0,0,0.28) 0%, rgba(0,0,0,0.68) 48%, rgba(0,0,0,0.92) 100%)',
                   }}
                 />
 
@@ -126,12 +132,7 @@ export default function AboutPage({ onNavigate, onPlayReel }) {
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      onPlayReel?.({
-                        title: srv.title,
-                        subtitle: srv.detail,
-                        image: img,
-                        duration: '0:42',
-                      });
+                      openServiceModal();
                     }}
                     aria-label={`Превью: ${srv.title}`}
                     className="btn-press flex h-9 w-9 items-center justify-center rounded-full border border-white/30 bg-black/55 text-white backdrop-blur-md hover:border-[#BF56FF]"
@@ -143,15 +144,17 @@ export default function AboutPage({ onNavigate, onPlayReel }) {
                   </span>
                 </div>
 
-                <div className="relative z-10 mt-auto pt-8">
-                  <h3 className="font-display text-lg sm:text-xl font-bold uppercase text-white wrap-balance">
+                <div className="relative z-10 mt-auto pt-4 transition-transform duration-500 ease-[cubic-bezier(0.23,1,0.32,1)]">
+                  <h3 className="font-display text-lg sm:text-xl font-bold uppercase leading-snug text-white wrap-balance">
                     {srv.title}
                   </h3>
-                  <p className="mt-1.5 text-xs sm:text-sm text-[#F9F9F9]/80">
-                    {isExpanded ? srv.detail : srv.short}
-                  </p>
-                  <span className="mt-2 inline-block font-mono text-[10px] uppercase tracking-[0.14em] text-[#BF56FF]">
-                    {isExpanded ? 'Свернуть −' : 'Подробнее +'}
+                  <div className="mt-2 max-h-[2.6rem] sm:max-h-[2.95rem] overflow-hidden transition-[max-height] duration-500 ease-[cubic-bezier(0.23,1,0.32,1)] group-hover:max-h-56">
+                    <p className="line-clamp-2 group-hover:line-clamp-none text-xs sm:text-sm leading-relaxed text-[#F9F9F9]/85">
+                      {srv.short}
+                    </p>
+                  </div>
+                  <span className="mt-3 inline-block font-mono text-[10px] uppercase tracking-[0.14em] text-[#BF56FF] group-hover:text-white transition-colors">
+                    Подробнее +
                   </span>
                 </div>
               </div>

@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ChevronDown, Menu } from 'lucide-react';
+import BrandLogo from './BrandLogo';
 
 const NAV_LINKS = [
   { id: 'about', label: 'О студии' },
@@ -70,17 +71,16 @@ export default function Navbar({
           onClick={() => onNavigate('home')}
           className={`flex items-center gap-3 transition-[opacity,transform] duration-[850ms] ease-[cubic-bezier(0.22,1,0.36,1)] btn-press ${
             showLogo
-              ? 'pointer-events-auto opacity-100 translate-y-0'
+              ? 'pointer-events-auto opacity-100 transform-none'
               : 'pointer-events-none opacity-0 -translate-y-6'
           }`}
           aria-hidden={!showLogo}
           tabIndex={showLogo ? 0 : -1}
           aria-label="Omega Vision — На главную"
         >
-          <img
-            src="./assets/omega-vision-logo.svg"
-            alt="Omega Vision"
-            className="h-7 md:h-8 w-auto brightness-0 invert transition-opacity duration-200 hover:opacity-80"
+          <BrandLogo
+            className="h-8 md:h-9 w-auto text-white transition-opacity duration-200 hover:opacity-80"
+            opticalStroke={12}
           />
         </button>
 

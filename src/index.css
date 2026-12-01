@@ -213,6 +213,105 @@ header a {
   animation: marqueeScroll 28s linear infinite;
 }
 
+/* Signature OV character walking out of the dark arched doorway along the light beam */
+@keyframes ovPortalWalk {
+  0% {
+    transform: translate(53.5px, -23px) scale(0.54);
+    opacity: 0;
+  }
+  12% {
+    transform: translate(45.5px, -18.5px) scale(0.63);
+    opacity: 1;
+  }
+  66% {
+    transform: translate(0px, 0px) scale(1);
+    opacity: 1;
+  }
+  84% {
+    transform: translate(-15px, 6px) scale(1.11);
+    opacity: 0.92;
+  }
+  95%,
+  100% {
+    transform: translate(-22px, 8.5px) scale(1.16);
+    opacity: 0;
+  }
+}
+
+@keyframes ovWalkBob {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-2.2px) rotate(-1.2deg);
+  }
+}
+
+@keyframes ovLegLeft {
+  0%,
+  100% {
+    transform: rotate(22deg);
+  }
+  50% {
+    transform: rotate(-20deg);
+  }
+}
+
+@keyframes ovLegRight {
+  0%,
+  100% {
+    transform: rotate(-20deg);
+  }
+  50% {
+    transform: rotate(22deg);
+  }
+}
+
+@keyframes ovArmLeft {
+  0%,
+  100% {
+    transform: rotate(-20deg);
+  }
+  50% {
+    transform: rotate(22deg);
+  }
+}
+
+@keyframes ovArmRight {
+  0%,
+  100% {
+    transform: rotate(22deg);
+  }
+  50% {
+    transform: rotate(-20deg);
+  }
+}
+
+.ov-portal-walk {
+  animation: ovPortalWalk 5.8s linear infinite;
+}
+
+.ov-walk-bob {
+  animation: ovWalkBob 0.44s ease-in-out infinite;
+}
+
+.ov-leg-left {
+  animation: ovLegLeft 0.88s ease-in-out infinite;
+}
+
+.ov-leg-right {
+  animation: ovLegRight 0.88s ease-in-out infinite;
+}
+
+.ov-arm-left {
+  animation: ovArmLeft 0.88s ease-in-out infinite;
+}
+
+.ov-arm-right {
+  animation: ovArmRight 0.88s ease-in-out infinite;
+}
+
 /* Prevent browser native swipe-scroll past top Hero while waiting for OMEGA/VISION reveal */
 body[data-hero-step="0"] #top,
 body[data-hero-locking="true"] #top {
@@ -229,7 +328,13 @@ body[data-immersive-open="true"] header {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-marquee {
+  .animate-marquee,
+  .ov-portal-walk,
+  .ov-walk-bob,
+  .ov-leg-left,
+  .ov-leg-right,
+  .ov-arm-left,
+  .ov-arm-right {
     animation: none;
   }
 }

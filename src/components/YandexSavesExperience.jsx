@@ -1278,12 +1278,12 @@ export default function YandexSavesExperience({ autoStartAfterZoom = false }) {
             }`}
             style={{ padding: '230px 115px 140px' }}
           >
-            <img
-              src={`${YS_BASE}/images/upper.svg`}
-              alt="Сейвы"
-              className="object-contain"
-              style={{ marginTop: '76px', maxWidth: '90%', maxHeight: '672px', transform: 'scale(0.7)' }}
-            />
+            <div
+              className="font-black uppercase text-center leading-none text-[#0A0245]"
+              style={{ marginTop: '110px', fontSize: '370px', letterSpacing: '-0.01em' }}
+            >
+              СЫГРАЕМ?
+            </div>
 
             <div className="flex w-full flex-col items-center my-auto" style={{ gap: '84px' }}>
               <div className="relative aspect-[8828/1548]" style={{ width: '92%' }}>
@@ -1320,29 +1320,13 @@ export default function YandexSavesExperience({ autoStartAfterZoom = false }) {
               </button>
             </div>
 
-            <div className="flex flex-col items-center" style={{ marginBottom: '76px' }}>
-              <img
-                src={`${YS_BASE}/images/lower.svg`}
-                alt="от Яндекс Pay"
-                className="object-contain"
-                style={{ maxWidth: '88%', maxHeight: '380px', transform: 'scale(0.55)' }}
-              />
-            </div>
+            <div style={{ height: '240px' }} aria-hidden="true" />
           </div>
         )}
 
         {/* SCREEN 2: TEAM SELECTION (2160x3840 exact pixel coordinates) */}
         {screen === 'team' && (
           <div className="pointer-events-none relative h-full w-full">
-            <img
-              src={`${YS_BASE}/images/upper.svg`}
-              alt="Сейвы"
-              className={`absolute left-0 right-0 mx-auto object-contain transition-opacity duration-500 ${
-                selectedTeam ? 'opacity-0' : 'opacity-100'
-              }`}
-              style={{ top: '307px', width: '88%', maxHeight: '730px', transform: 'scale(0.7)' }}
-            />
-
             <div
               className={`absolute left-0 right-0 text-center transition-opacity duration-500 ${
                 selectedTeam ? 'opacity-0' : 'opacity-100'
@@ -1426,29 +1410,12 @@ export default function YandexSavesExperience({ autoStartAfterZoom = false }) {
                 </button>
               </div>
             )}
-
-            <img
-              src={`${YS_BASE}/images/lower.svg`}
-              alt="от Яндекс Pay"
-              className={`absolute left-0 right-0 mx-auto object-contain transition-opacity duration-500 ${
-                selectedTeam ? 'opacity-0' : 'opacity-100'
-              }`}
-              style={{ bottom: '280px', width: '74%', maxHeight: '460px', transform: 'scale(0.55)' }}
-            />
           </div>
         )}
 
         {/* SCREEN 3: AUTO PHOTO (2160x3840 exact coordinates) */}
         {screen === 'photo' && (
           <div className="pointer-events-auto relative h-full w-full">
-            <img
-              src={`${YS_BASE}/images/upper.svg`}
-              alt="Сейвы"
-              className="absolute left-0 right-0 mx-auto object-contain"
-              style={{ top: '210px', width: '88%', maxHeight: '640px', transform: 'scale(0.64)' }}
-            />
-
-            {/* Vertically dead-centered between bottom of Сейвы (626px) and top of Photo frame (1120px) */}
             <div
               className="absolute left-[4%] right-[4%] flex flex-col items-center justify-center text-center text-[#080245]"
               style={{ top: '626px', height: '494px', fontSize: '112px', lineHeight: '0.96', letterSpacing: '-0.02em' }}
@@ -1516,13 +1483,6 @@ export default function YandexSavesExperience({ autoStartAfterZoom = false }) {
                 ПОДТВЕРДИТЬ
               </button>
             </div>
-
-            <img
-              src={`${YS_BASE}/images/lower.svg`}
-              alt="от Яндекс Pay"
-              className="absolute left-0 right-0 mx-auto object-contain"
-              style={{ bottom: '240px', width: '74%', height: '460px', transform: 'scale(0.55)' }}
-            />
           </div>
         )}
 
@@ -1793,14 +1753,6 @@ export default function YandexSavesExperience({ autoStartAfterZoom = false }) {
                 )}
               </div>
             </div>
-
-            {/* Bottom-Left СЕЙВЫ Brand Logo matching reference studio card */}
-            <img
-              src={`${YS_BASE}/images/upper.svg`}
-              alt="СЕЙВЫ"
-              className="pointer-events-none absolute object-contain"
-              style={{ left: '100px', bottom: '120px', width: '610px', height: 'auto' }}
-            />
 
             {/* Bottom-Right QR Code Card for Instant Poster Download + Direct Download CTA */}
             <div

@@ -4,6 +4,7 @@ import { X, ArrowUpRight } from 'lucide-react';
 import { CONTACT } from '../data/omegaHybridData';
 import MediaSlot from './MediaSlot';
 import OmegaDoorwaySVG from './OmegaDoorwaySVG';
+import BrandLogo from './BrandLogo';
 
 const MENU_ITEMS = [
   { id: 'home', label: 'Главная' },
@@ -47,10 +48,9 @@ export default function SlideMenu({ open, activeRoute, onClose, onNavigate, onPl
             </button>
 
             <div className="mb-4 flex items-center justify-between">
-              <img
-                src="./assets/omega-vision-logo.svg"
-                alt="Omega Vision"
-                className="h-6 w-auto brightness-0 invert opacity-80"
+              <BrandLogo
+                className="h-7 w-auto text-white/85"
+                opticalStroke={14}
               />
               <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#828282]">
                 PHYGITAL · 86″ 4K

@@ -211,8 +211,10 @@ function YandexSavesInBoxPreview({ onStartClick }) {
   useEffect(() => {
     let alive = true;
     if (typeof document !== 'undefined' && document.fonts?.load) {
-      document.fonts
-        .load('900 54px "YS Text Cond"')
+      Promise.all([
+        document.fonts.load('900 54px "YS Text Cond"'),
+        document.fonts.load('900 180px "YS Text Cond"'),
+      ])
         .then(() => {
           if (alive) setFontsReady(true);
         })
@@ -267,16 +269,12 @@ function YandexSavesInBoxPreview({ onStartClick }) {
     };
   }, []);
 
-  // Render exact transparent SVG overlay layer (upper.svg, 123321.svg, lower.svg)
+  // Render transparent campaign slogan SVG layer (123321.svg) + "СЫГРАЕМ?" header in YS Text Cond
   useEffect(() => {
     let alive = true;
     let createdTex = null;
-    Promise.all([
-      loadSvgImage('./showcase/yandex-saves/images/upper.svg'),
-      loadSvgImage('./showcase/yandex-saves/123321.svg'),
-      loadSvgImage('./showcase/yandex-saves/images/lower.svg'),
-    ])
-      .then(([upperImg, sloganImg, lowerImg]) => {
+    loadSvgImage('./showcase/yandex-saves/123321.svg')
+      .then((sloganImg) => {
         if (!alive || typeof document === 'undefined') return;
         const w = 1024;
         const h = 1820;
@@ -288,6 +286,13 @@ function YandexSavesInBoxPreview({ onStartClick }) {
 
         ctx.clearRect(0, 0, w, h);
 
+        // Top headline "СЫГРАЕМ?" in exact YS Text Cond Black matching former top header scale
+        ctx.fillStyle = '#0A0245';
+        ctx.font = '900 176px "YS Text Cond", "Onest", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('СЫГРАЕМ?', w * 0.5, 245, w * 0.84);
+
         const drawCentered = (img, maxW, maxH, yCenter) => {
           const iw = img.naturalWidth || maxW;
           const ih = img.naturalHeight || maxH;
@@ -297,9 +302,7 @@ function YandexSavesInBoxPreview({ onStartClick }) {
           ctx.drawImage(img, (w - dw) * 0.5, yCenter - dh * 0.5, dw, dh);
         };
 
-        drawCentered(upperImg, w * 0.72, 220, 225);
         drawCentered(sloganImg, w * 0.88, 220, 740);
-        drawCentered(lowerImg, w * 0.66, 150, 1580);
 
         createdTex = new THREE.CanvasTexture(c);
         createdTex.colorSpace = THREE.SRGBColorSpace;
@@ -316,7 +319,7 @@ function YandexSavesInBoxPreview({ onStartClick }) {
       alive = false;
       createdTex?.dispose();
     };
-  }, []);
+  }, [fontsReady]);
 
   const btnTex = useMemo(() => {
     if (typeof document === 'undefined') return null;
@@ -1575,7 +1578,7 @@ const VisionBox3DStage = React.memo(function VisionBox3DStage({
         createPortal(
           <ImmersiveMechanicModal
             mechanicId={mechanicId}
-            autoStartAfterZoom={true}
+            autoStartAfterZoom={false}
             onSelectMechanic={(id) => selectMechanic(id)}
             onPrev={() => stepMechanic(-1)}
             onNext={() => stepMechanic(1)}

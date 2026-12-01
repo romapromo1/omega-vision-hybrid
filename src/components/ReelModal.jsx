@@ -1,8 +1,17 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Play, X, Sparkles } from 'lucide-react';
 
 export default function ReelModal({ reel, onClose, onGoBrief }) {
+  useEffect(() => {
+    if (!reel) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose?.();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [reel, onClose]);
+
   return (
     <AnimatePresence>
       {reel && (
@@ -25,19 +34,16 @@ export default function ReelModal({ reel, onClose, onGoBrief }) {
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.94 }}
             transition={{ duration: 0.3, ease: [0.23, 1, 0.32, 1] }}
-            className="glass-modal relative z-10 w-full max-w-4xl overflow-hidden rounded-[1.5rem] p-5 sm:p-7 shadow-2xl"
+            className="glass-modal relative z-10 max-h-[90svh] w-full max-w-4xl overflow-y-auto rounded-[1.5rem] p-5 sm:p-7 shadow-2xl"
           >
             <div className="flex items-start justify-between gap-4 pb-4 border-b border-white/10">
-              <div>
+              <div className="min-w-0">
                 <div className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#BF56FF]">
                   ВИДЕО-ПРЕВЬЮ · ЗАГЛУШКА ПЛЕЕРА ({reel.duration || '0:45'})
                 </div>
                 <h3 className="mt-1 font-display text-xl sm:text-2xl font-bold uppercase text-white">
                   {reel.title}
                 </h3>
-                {reel.subtitle && (
-                  <p className="mt-1 text-sm text-[#828282] max-w-2xl">{reel.subtitle}</p>
-                )}
               </div>
 
               <button
@@ -49,6 +55,21 @@ export default function ReelModal({ reel, onClose, onGoBrief }) {
                 <X className="h-4 w-4" />
               </button>
             </div>
+
+            {(reel.subtitle || reel.detail) && (
+              <div className="mt-4 space-y-3">
+                {reel.subtitle && (
+                  <p className="text-sm sm:text-base leading-relaxed text-[#F9F9F9]/90">
+                    {reel.subtitle}
+                  </p>
+                )}
+                {reel.detail && (
+                  <p className="border-t border-white/10 pt-3 text-sm sm:text-base leading-relaxed text-[#F9F9F9]/75">
+                    {reel.detail}
+                  </p>
+                )}
+              </div>
+            )}
 
             {/* Simulated Video Stage with Play Placeholder */}
             <div className="relative mt-5 aspect-video w-full overflow-hidden rounded-xl border border-white/15 bg-black">
