@@ -256,11 +256,11 @@ header a {
   }
   42%,
   50% {
-    transform: translateY(-0.6px) rotate(-1.8deg);
+    transform: translateY(-0.6px) rotate(1.8deg);
   }
   46%,
   54% {
-    transform: translateY(0px) rotate(1deg);
+    transform: translateY(0px) rotate(-1deg);
   }
   57.8%,
   100% {
@@ -338,7 +338,7 @@ header a {
   }
 }
 
-/* Left arm: counter-swings during walk (0%->35.6%), relaxes naturally while standing */
+/* Screen-left arm (character's right hand): counter-swings during walk (0%->35.6%), raises up and waves warmly for 2s (35.6%->57.8%) */
 @keyframes ovArmLeft {
   0%,
   17.8% {
@@ -348,16 +348,36 @@ header a {
   26.7% {
     transform: rotate(20deg);
   }
-  35.6%,
-  67% {
-    transform: rotate(4deg);
+  35.6% {
+    transform: rotate(0deg);
+  }
+  39.2% {
+    transform: rotate(102deg);
+  }
+  42.8% {
+    transform: rotate(136deg);
+  }
+  46.4% {
+    transform: rotate(100deg);
+  }
+  50.0% {
+    transform: rotate(136deg);
+  }
+  53.6% {
+    transform: rotate(100deg);
+  }
+  57.2% {
+    transform: rotate(132deg);
+  }
+  66.7% {
+    transform: rotate(108deg);
   }
   100% {
     transform: rotate(-18deg);
   }
 }
 
-/* Right arm: counter-swings during walk (0%->35.6%), raises up and waves warmly for 2s (35.6%->57.8%) */
+/* Screen-right arm (character's left hand): counter-swings during walk (0%->35.6%), relaxes naturally while standing */
 @keyframes ovArmRight {
   0%,
   17.8% {
@@ -367,29 +387,9 @@ header a {
   26.7% {
     transform: rotate(-18deg);
   }
-  35.6% {
-    transform: rotate(0deg);
-  }
-  39.2% {
-    transform: rotate(-112deg);
-  }
-  42.8% {
-    transform: rotate(-145deg);
-  }
-  46.4% {
-    transform: rotate(-110deg);
-  }
-  50.0% {
-    transform: rotate(-145deg);
-  }
-  53.6% {
-    transform: rotate(-110deg);
-  }
-  57.2% {
-    transform: rotate(-140deg);
-  }
-  66.7% {
-    transform: rotate(-118deg);
+  35.6%,
+  67% {
+    transform: rotate(-4deg);
   }
   100% {
     transform: rotate(20deg);
