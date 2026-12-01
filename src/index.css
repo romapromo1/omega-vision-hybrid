@@ -241,75 +241,64 @@ header a {
 @keyframes ovWalkBob {
   0%,
   100% {
-    transform: translateY(0px) rotate(0deg);
+    transform: translateY(0.8px) rotate(-1.5deg);
   }
   50% {
-    transform: translateY(-2.2px) rotate(-1.2deg);
+    transform: translateY(-2.4px) rotate(0.5deg);
   }
 }
 
-@keyframes ovLegLeft {
+/* True bipedal stride: forward contact -> planted mid-stance -> back push-off -> lifted knee swing-through */
+@keyframes ovStepLeg {
+  0% {
+    transform: rotate(24deg) scaleY(1);
+  }
+  25% {
+    transform: rotate(2deg) scaleY(1);
+  }
+  50% {
+    transform: rotate(-24deg) scaleY(0.97);
+  }
+  75% {
+    transform: translateY(-2.5px) rotate(-2deg) scaleY(0.86);
+  }
+  100% {
+    transform: rotate(24deg) scaleY(1);
+  }
+}
+
+@keyframes ovStepArm {
   0%,
   100% {
     transform: rotate(22deg);
   }
   50% {
-    transform: rotate(-20deg);
-  }
-}
-
-@keyframes ovLegRight {
-  0%,
-  100% {
-    transform: rotate(-20deg);
-  }
-  50% {
-    transform: rotate(22deg);
-  }
-}
-
-@keyframes ovArmLeft {
-  0%,
-  100% {
-    transform: rotate(-20deg);
-  }
-  50% {
-    transform: rotate(22deg);
-  }
-}
-
-@keyframes ovArmRight {
-  0%,
-  100% {
-    transform: rotate(22deg);
-  }
-  50% {
-    transform: rotate(-20deg);
+    transform: rotate(-18deg);
   }
 }
 
 .ov-portal-walk {
-  animation: ovPortalWalk 5.8s linear infinite;
+  animation: ovPortalWalk 5.2s linear infinite;
 }
 
 .ov-walk-bob {
-  animation: ovWalkBob 0.44s ease-in-out infinite;
+  animation: ovWalkBob 0.525s ease-in-out infinite;
 }
 
 .ov-leg-left {
-  animation: ovLegLeft 0.88s ease-in-out infinite;
+  animation: ovStepLeg 1.05s linear infinite;
 }
 
 .ov-leg-right {
-  animation: ovLegRight 0.88s ease-in-out infinite;
-}
-
-.ov-arm-left {
-  animation: ovArmLeft 0.88s ease-in-out infinite;
+  animation: ovStepLeg 1.05s linear -0.525s infinite;
 }
 
 .ov-arm-right {
-  animation: ovArmRight 0.88s ease-in-out infinite;
+  animation: ovStepArm 1.05s ease-in-out infinite;
+}
+
+.ov-arm-left {
+  animation: ovStepArm 1.05s ease-in-out -0.525s infinite;
 }
 
 /* Prevent browser native swipe-scroll past top Hero while waiting for OMEGA/VISION reveal */

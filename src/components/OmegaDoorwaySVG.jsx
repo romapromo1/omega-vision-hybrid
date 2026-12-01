@@ -97,16 +97,16 @@ export default function OmegaDoorwaySVG({ variant = 'purple', className = 'w-28 
                   <path d="M0 0 Q 9.7 6.6 7.0 17.1" />
                 </g>
               </g>
-              {/* Left leg pivoted at left hip (-1.3, -34.8) */}
+              {/* Left leg pivoted at left hip (-1.3, -34.8) — gentle forward-walking curve */}
               <g transform="translate(-1.3, -34.8)">
                 <g className="ov-leg-left">
-                  <path d="M0 0 Q -8.4 15.8 -6.7 34.8" />
+                  <path d="M0 0 Q -4.5 17.5 -1.5 34.8" />
                 </g>
               </g>
-              {/* Right leg pivoted at right hip (0, -34.8) */}
-              <g transform="translate(0, -34.8)">
+              {/* Right leg pivoted at right hip (0.4, -34.8) — matching forward-walking curve, 180deg out of phase */}
+              <g transform="translate(0.4, -34.8)">
                 <g className="ov-leg-right">
-                  <path d="M0 0 Q 9.3 15.8 8.0 34.8" />
+                  <path d="M0 0 Q -4.5 17.5 -1.5 34.8" />
                 </g>
               </g>
             </g>
