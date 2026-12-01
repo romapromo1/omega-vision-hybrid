@@ -213,25 +213,25 @@ header a {
   animation: marqueeScroll 28s linear infinite;
 }
 
-/* Signature OV character walking out of the dark arched doorway along the light beam */
+/* Signature OV character walking out of the dark arched doorway along the light beam (5.2s walk + 3s pause = 8.2s) */
 @keyframes ovPortalWalk {
   0% {
     transform: translate(53.5px, -23px) scale(0.54);
     opacity: 0;
   }
-  12% {
+  7.6% {
     transform: translate(45.5px, -18.5px) scale(0.63);
     opacity: 1;
   }
-  66% {
+  41.9% {
     transform: translate(0px, 0px) scale(1);
     opacity: 1;
   }
-  84% {
+  53.3% {
     transform: translate(-15px, 6px) scale(1.11);
     opacity: 0.92;
   }
-  95%,
+  63.4%,
   100% {
     transform: translate(-22px, 8.5px) scale(1.16);
     opacity: 0;
@@ -278,7 +278,7 @@ header a {
 }
 
 .ov-portal-walk {
-  animation: ovPortalWalk 5.2s linear infinite;
+  animation: ovPortalWalk 8.2s linear infinite;
 }
 
 .ov-walk-bob {
