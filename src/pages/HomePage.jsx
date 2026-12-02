@@ -778,6 +778,7 @@ const HomePage = React.memo(function HomePage({ onNavigate, onPlayReel, onSelect
                         title: `${item.client} — ${item.format}`,
                         subtitle: item.short,
                         image: item.image,
+                        video: item.video,
                         duration: item.reelDuration,
                       })
                     }
@@ -816,6 +817,7 @@ const HomePage = React.memo(function HomePage({ onNavigate, onPlayReel, onSelect
                           title: `${item.client} — ${item.format}`,
                           subtitle: item.short,
                           image: item.image,
+                          video: item.video,
                           duration: item.reelDuration,
                         })
                       }

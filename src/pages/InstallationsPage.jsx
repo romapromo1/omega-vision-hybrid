@@ -128,6 +128,7 @@ export default function InstallationsPage({ onNavigate, onPlayReel, onSelectCase
                     title: `${item.client} — ${item.format}`,
                     subtitle: item.short,
                     image: item.image,
+                    video: item.video,
                     duration: item.reelDuration,
                   })
                 }

@@ -50,6 +50,7 @@ export default function CaseModal({ item, onClose, onPlayReel, onGoBrief }) {
                   title: `${item.client} — ${item.format}`,
                   subtitle: item.short,
                   image: item.image,
+                  video: item.video,
                   duration: item.reelDuration,
                 })
               }

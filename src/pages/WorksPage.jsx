@@ -9,7 +9,6 @@ const CATEGORIES = [
   'Выставки',
   'AI & Консультанты',
   'Игры и геймификация',
-  'Генеративный AI',
   '3D & Motion',
   'BTL и сенсорика',
   'Indoor-сеть',
@@ -73,6 +72,7 @@ export default function WorksPage({ onNavigate, onPlayReel, onSelectCase }) {
                     title: `${item.client} — ${item.format}`,
                     subtitle: item.short,
                     image: item.image,
+                    video: item.video,
                     duration: item.reelDuration,
                   })
                 }

@@ -56,8 +56,25 @@ export const PORTAL_PILLARS = [
 
 export const WORKS_COLLECTION = [
   {
-    id: 'rodnaya-rech',
+    id: 'intercharm-steritimer',
     index: '01',
+    client: 'Выставка InterCHARM. Стенд Steritimer',
+    category: 'Выставки',
+    metric: 'Pixar AI',
+    metricLabel: 'генератив + игровая механика',
+    format: 'Pixar AI + игровая механика',
+    short: 'Генеративная механика в стиле Pixar и игровая механика, нативно позволяющая лучше познакомиться с продуктом.',
+    challenge: 'Привлечь гостей выставки InterCHARM к стенду Steritimer и нативно познакомить аудиторию с продуктом без навязчивых презентаций.',
+    solution: 'Запустили на VisionBox 86″ 4K генеративную механику в стиле Pixar и интерактивную игру, встроенную в сценарий знакомства с брендом Steritimer.',
+    result: 'Плотный поток гостей у стенда, глубокое вовлечение в продукт через игру и брендированные Pixar-портреты в телефонах посетителей.',
+    image: './media/event-intercharm-steritimer.jpg',
+    video: './media/event-intercharm-steritimer.mp4',
+    reelDuration: '1:24',
+    hasVideoPlaceholder: false,
+  },
+  {
+    id: 'rodnaya-rech',
+    index: '02',
     client: 'ГК «Родная речь»',
     category: 'Форумы и ивенты',
     metric: '200+',
@@ -73,7 +90,7 @@ export const WORKS_COLLECTION = [
   },
   {
     id: 'subbotin-conf',
-    index: '02',
+    index: '03',
     client: 'Субботин Конф',
     category: 'Форумы и ивенты',
     metric: '150 лидов',
@@ -89,7 +106,7 @@ export const WORKS_COLLECTION = [
   },
   {
     id: 'hr-forum',
-    index: '03',
+    index: '04',
     client: 'HR-форум',
     category: 'Выставки',
     metric: 'Каждый 2-й',
@@ -105,7 +122,7 @@ export const WORKS_COLLECTION = [
   },
   {
     id: 'kapitoliy',
-    index: '04',
+    index: '05',
     client: 'ТЦ «Капитолий»',
     category: 'AI & Консультанты',
     metric: 'Сотни / день',
@@ -121,7 +138,7 @@ export const WORKS_COLLECTION = [
   },
   {
     id: 'yandex-saves',
-    index: '05',
+    index: '06',
     client: 'Яндекс Сейвы / Пэй',
     category: 'Игры и геймификация',
     metric: '60 сек',
@@ -133,22 +150,6 @@ export const WORKS_COLLECTION = [
     result: 'Плотное вовлечение от 1 до 3 минут на гостя и высокая конверсия в активацию сервиса.',
     image: './media/event-yandex-pay-guests.jpg',
     reelDuration: '0:41',
-    hasVideoPlaceholder: true,
-  },
-  {
-    id: 'aeroflot-ai',
-    index: '06',
-    client: 'Аэрофлот',
-    category: 'Генеративный AI',
-    metric: '4K 9:16',
-    metricLabel: 'AI-примерка в полный рост',
-    format: '4K AI-фотокиоск экипажа',
-    short: 'Гость встаёт перед 86″ экраном, нейросеть примеряет форму «Красная рябина» и отдаёт фото по QR.',
-    challenge: 'Создать статусную и виральную фотоактивацию, сохраняющую узнаваемые черты гостя в полный рост.',
-    solution: 'Локальная генерация на RTX 5090 за 10–15 секунд с фирменной цветокоррекцией и мгновенным QR-скачиванием.',
-    result: 'Массовый органический шеринг портретов в соцсетях и Telegram без задержек у стенда.',
-    image: './media/event-ai-photo-avatar.jpg',
-    reelDuration: '0:35',
     hasVideoPlaceholder: true,
   },
   {
@@ -251,7 +252,7 @@ export const WORKS_COLLECTION = [
 
 export const CLIENT_COLUMNS = [
   [
-    { name: 'АЭРОФЛОТ', tag: 'AI-Фотокиоск', h: 'h-56' },
+    { name: 'STERITIMER', tag: 'InterCHARM · Pixar AI', h: 'h-56' },
     { name: 'ЯНДЕКС', tag: 'Сейвы · Пэй · Ultima', h: 'h-36' },
     { name: 'BMW', tag: 'M4 3D-стенд', h: 'h-48' },
     { name: 'МАГНИТ', tag: 'Пилот СПб · 250+', h: 'h-40' },
