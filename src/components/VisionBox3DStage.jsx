@@ -726,12 +726,12 @@ function VisionBoxModel({
     applyCursorGrazingRimShader(housingMat, cursorUniforms);
 
     const whiteChamberMat = new THREE.MeshStandardMaterial({
-      color: '#BCC4D2',
+      color: '#CACCCF',
       emissive: '#000000',
       emissiveIntensity: 0,
       metalness: 0.0,
-      roughness: 0.88,
-      envMapIntensity: 0.08,
+      roughness: 0.92,
+      envMapIntensity: 0.0,
       side: THREE.DoubleSide,
     });
     const recessShadowMat = new THREE.MeshStandardMaterial({
@@ -839,7 +839,7 @@ function VisionBoxModel({
       whiteChamberMat.emissive.setHex(0x2a4580);
       whiteChamberMat.emissiveIntensity = 0.08;
     } else {
-      whiteChamberMat.color.setHex(0xbcc4d2);
+      whiteChamberMat.color.setHex(0xcacccf);
       whiteChamberMat.emissive.setHex(0x000000);
       whiteChamberMat.emissiveIntensity = 0;
     }
@@ -1363,17 +1363,17 @@ const VisionBox3DStage = React.memo(function VisionBox3DStage({
               toneMappingExposure: 0.96,
             }}
           >
-            <ambientLight intensity={0.14} color="#DCE2EE" />
-            <hemisphereLight args={['#E6ECFA', '#D6E0F2', 0.48]} />
+            <ambientLight intensity={0.16} color="#FFFFFF" />
+            <hemisphereLight args={['#FFFFFF', '#ECEEF2', 0.46]} />
 
-            {/* Upward floor bounce fill so the top ceiling inside VisionBox stays bright and airy */}
-            <directionalLight position={[0.2, -3.4, 3.6]} intensity={0.85} color="#EEF3FF" />
+            {/* Upward neutral floor bounce fill so the top ceiling inside VisionBox stays bright and airy */}
+            <directionalLight position={[0.2, -3.4, 3.6]} intensity={0.8} color="#FFFFFF" />
 
-            {/* Studio Key Light (dominant shadowed directional source for rich internal & sculpture shadows) */}
+            {/* Studio Key Light (dominant neutral shadowed directional source for natural white/grey wall separation) */}
             <directionalLight
-              position={[1.65, 2.4, 3.8]}
-              intensity={2.65}
-              color="#FFFDFB"
+              position={[1.85, 2.35, 3.8]}
+              intensity={2.6}
+              color="#FFFFFF"
               castShadow
               shadow-mapSize={isMobile ? [512, 512] : [2048, 2048]}
               shadow-camera-near={0.5}
@@ -1387,10 +1387,10 @@ const VisionBox3DStage = React.memo(function VisionBox3DStage({
               shadow-radius={2.5}
             />
 
-            {/* Subdued Side/Rear Sculptural Rim Lights (won't wash out inner cast shadows) */}
-            <directionalLight position={[-4.8, 1.8, -0.4]} intensity={0.52} color="#E6EEFF" />
-            <directionalLight position={[-3.2, 3.0, -4.6]} intensity={0.72} color="#FFFFFF" />
-            <directionalLight position={[3.6, 1.5, -4.4]} intensity={0.58} color="#EBD6FF" />
+            {/* Pure neutral white side/rear sculptural fill & rim lights (zero pink/blue cast on inner white chamber walls) */}
+            <directionalLight position={[-4.8, 1.8, -0.4]} intensity={0.42} color="#FFFFFF" />
+            <directionalLight position={[-3.2, 3.0, -4.6]} intensity={0.68} color="#FFFFFF" />
+            <directionalLight position={[3.6, 1.5, -4.4]} intensity={0.46} color="#FFFFFF" />
 
             <ArchitecturalHDRStudio resolution={isMobile ? 256 : 512} />
 
