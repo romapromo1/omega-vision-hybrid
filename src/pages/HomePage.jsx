@@ -24,7 +24,7 @@ gsap.registerPlugin(ScrollTrigger);
 ScrollTrigger.config({ ignoreMobileResize: true });
 
 const MISSION_WORDS =
-  'Мы — технологическая phygital-студия на стыке 3D-искусства, инженерии и живых пространств. В мире плоского контента реальный объём 86″ 4K останавливает поток и превращает взгляд в контакт, диалог и продажу.'.split(
+  'Баннерная слепота убила плоскую рекламу. Люди проходят мимо экранов, даже не поднимая глаз. Мы возвращаем живой интерес через объём и интерактив — формат, который притягивает взгляд и превращает прохожего в участника.'.split(
     ' '
   );
 
@@ -97,7 +97,7 @@ function TiltPortalCard({ card, onNavigate, onPlayReel }) {
 
       {/* Top Row: Clipped Silver Kicker + Play Reel Trigger */}
       <div className="relative z-10 flex items-start justify-between gap-3">
-        <div className="clipped-silver font-display text-lg sm:text-xl font-bold uppercase leading-snug max-w-[14ch]">
+        <div className="clipped-silver font-display text-lg sm:text-xl font-bold uppercase leading-snug max-w-[16ch]">
           {card.kicker}
         </div>
 
@@ -148,11 +148,11 @@ function TiltPortalCard({ card, onNavigate, onPlayReel }) {
           ↗
         </span>
 
-        <div className="flex flex-wrap justify-end gap-1.5 max-w-[16rem]">
+        <div className="flex flex-1 flex-wrap justify-end gap-1.5 max-w-[22rem]">
           {card.tags.map((t) => (
             <span
               key={t}
-              className="rounded-full border border-white/20 bg-black/45 px-3 py-1 text-[10px] font-medium text-[#F9F9F9]/85 backdrop-blur-md"
+              className="rounded-full border border-white/20 bg-black/45 px-2.5 py-1 text-[10px] font-medium text-[#F9F9F9]/85 backdrop-blur-md whitespace-nowrap"
             >
               {t}
             </span>
