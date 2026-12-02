@@ -1,6 +1,7 @@
 import React from 'react';
 import { ArrowUp } from 'lucide-react';
 import { CONTACT } from '../data/omegaHybridData';
+import { LEGAL_ENTITY, openCookieSettings } from '../data/legalConfig';
 import OmegaDoorwaySVG from './OmegaDoorwaySVG';
 
 export default function SiteFooter({ onNavigate }) {
@@ -55,9 +56,51 @@ export default function SiteFooter({ onNavigate }) {
           <OmegaDoorwaySVG variant="purple" className="w-32 h-28 shrink-0" />
         </div>
 
-        {/* Copyright + Gradient Orb Up Button */}
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-6 text-xs text-[#828282]">
-          <span>© 2026 OMEGA VISION · {CONTACT.cities}</span>
+        {/* Copyright + Legal Links (152-FZ / Cookie) + Gradient Orb Up Button */}
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 pb-6 text-xs text-[#828282]">
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() => onNavigate('privacy')}
+                className="text-[#F9F9F9]/75 hover:text-[#BF56FF] transition-colors underline underline-offset-4 decoration-white/20"
+              >
+                Политика ПДн (152-ФЗ)
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('consent')}
+                className="text-[#F9F9F9]/75 hover:text-[#BF56FF] transition-colors underline underline-offset-4 decoration-white/20"
+              >
+                Согласие на ПДн
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('cookies')}
+                className="text-[#F9F9F9]/75 hover:text-[#BF56FF] transition-colors underline underline-offset-4 decoration-white/20"
+              >
+                Политика cookie
+              </button>
+              <button
+                type="button"
+                onClick={openCookieSettings}
+                className="text-[#F9F9F9]/75 hover:text-[#BF56FF] transition-colors underline underline-offset-4 decoration-white/20"
+              >
+                Настройки cookie
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('requisites')}
+                className="text-[#F9F9F9]/75 hover:text-[#BF56FF] transition-colors underline underline-offset-4 decoration-white/20"
+              >
+                Реквизиты
+              </button>
+            </div>
+            <div className="text-[11px] text-[#828282]">
+              © 2026 OMEGA VISION · {LEGAL_ENTITY.shortName} · ИНН {LEGAL_ENTITY.inn} · ОГРН{' '}
+              {LEGAL_ENTITY.ogrn} · {CONTACT.cities}
+            </div>
+          </div>
           <button
             type="button"
             onClick={scrollToTop}

@@ -1,0 +1,49 @@
+{
+	email R.mikhaylov@omegapartners.ru
+}
+
+(site_common) {
+	root * /srv
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+
+	@static_cache {
+		path /assets/* /media/*
+	}
+	header @static_cache Cache-Control "public, max-age=2592000, immutable"
+
+	@html_no_cache {
+		path / /index.html /privacy /privacy.html
+	}
+	header @html_no_cache Cache-Control "no-cache"
+
+	# Direct standalone 152-FZ privacy page at /privacy and /privacy.html
+	@privacy_clean path /privacy /privacy/
+	rewrite @privacy_clean /privacy.html
+
+	try_files {path} /index.html
+	file_server
+}
+
+# Redirect www -> apex domain
+www.omegavision.ru {
+	redir https://omegavision.ru{uri} permanent
+}
+
+# Production domain with automatic Let's Encrypt HTTPS
+omegavision.ru {
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	import site_common
+}
+
+# Local preview & healthcheck endpoint (works before DNS/ports are switched)
+:8080 {
+	import site_common
+}

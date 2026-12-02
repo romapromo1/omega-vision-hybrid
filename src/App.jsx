@@ -6,6 +6,7 @@ import SlideMenu from './components/SlideMenu';
 import ReelModal from './components/ReelModal';
 import CaseModal from './components/CaseModal';
 import SiteFooter from './components/SiteFooter';
+import CookieBanner from './components/CookieBanner';
 import HomePage from './pages/HomePage';
 import InstallationsPage from './pages/InstallationsPage';
 import StudioPage from './pages/StudioPage';
@@ -13,6 +14,9 @@ import IndoorPage from './pages/IndoorPage';
 import WorksPage from './pages/WorksPage';
 import AboutPage from './pages/AboutPage';
 import BriefPage from './pages/BriefPage';
+import PrivacyPage from './pages/PrivacyPage';
+
+const LEGAL_ROUTES = new Set(['privacy', 'consent', 'cookies', 'requisites']);
 
 const VALID_ROUTES = new Set([
   'home',
@@ -22,6 +26,10 @@ const VALID_ROUTES = new Set([
   'works',
   'about',
   'brief',
+  'privacy',
+  'consent',
+  'cookies',
+  'requisites',
 ]);
 
 function readRouteFromHash() {
@@ -137,10 +145,16 @@ export default function App() {
           <AboutPage onNavigate={navigate} onPlayReel={setActiveReel} />
         )}
         {route === 'brief' && <BriefPage onPlayReel={setActiveReel} />}
+        {LEGAL_ROUTES.has(route) && (
+          <PrivacyPage initialTab={route} onNavigate={navigate} />
+        )}
       </main>
 
       {/* Monumental Footer */}
       <SiteFooter onNavigate={navigate} />
+
+      {/* 152-FZ / Cookie Consent Banner */}
+      <CookieBanner onNavigate={navigate} />
 
       {/* Play-Icon Reel Placeholder Modal */}
       <ReelModal

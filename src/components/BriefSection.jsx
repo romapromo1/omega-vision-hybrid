@@ -1,14 +1,33 @@
 import React, { useState } from 'react';
 import { ArrowUpRight, CheckCircle2 } from 'lucide-react';
 import { CONTACT } from '../data/omegaHybridData';
+import { LEGAL_ENTITY } from '../data/legalConfig';
+import ConsentCheckboxes from './ConsentCheckboxes';
 
 export default function BriefSection({ onOpenWizard }) {
   const [form, setForm] = useState({ name: '', contact: '', format: '', message: '' });
+  const [consentPdn, setConsentPdn] = useState(false);
+  const [consentMarketing, setConsentMarketing] = useState(false);
+  const [consentError, setConsentError] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
   const handleSubmit = (e) => {
     e.preventDefault();
     if (!form.name.trim() || !form.contact.trim()) return;
+    if (!consentPdn) {
+      setConsentError(true);
+      return;
+    }
+    setConsentError(false);
+    // Consent audit metadata ready for Russian backend logging (152-FZ)
+    const _consentMeta = {
+      consentPdn: true,
+      consentPdnVersion: LEGAL_ENTITY.consentPdnVersion,
+      consentMarketing,
+      consentMarketingVersion: consentMarketing ? LEGAL_ENTITY.consentMarketingVersion : null,
+      acceptedAt: new Date().toISOString(),
+    };
+    void _consentMeta;
     setSubmitted(true);
   };
 
@@ -136,6 +155,18 @@ export default function BriefSection({ onOpenWizard }) {
                   />
                 </div>
 
+                <ConsentCheckboxes
+                  idPrefix="brief-section"
+                  consentPdn={consentPdn}
+                  onChangePdn={(val) => {
+                    setConsentPdn(val);
+                    if (val) setConsentError(false);
+                  }}
+                  consentMarketing={consentMarketing}
+                  onChangeMarketing={setConsentMarketing}
+                  showError={consentError}
+                />
+
                 <div className="pt-2 flex flex-wrap items-center gap-4">
                   <button
                     type="submit"
@@ -162,6 +193,9 @@ export default function BriefSection({ onOpenWizard }) {
                   type="button"
                   onClick={() => {
                     setSubmitted(false);
+                    setConsentPdn(false);
+                    setConsentMarketing(false);
+                    setConsentError(false);
                     setForm({ name: '', contact: '', format: '', message: '' });
                   }}
                   className="btn-press mt-5 rounded-full border border-white/25 px-5 py-2 text-xs uppercase tracking-[0.14em] text-white hover:border-[#BF56FF]"

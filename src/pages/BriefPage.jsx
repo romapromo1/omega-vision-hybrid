@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Plus, X, CheckCircle2, ArrowLeft, ArrowRight, Pencil } from 'lucide-react';
 import MediaSlot from '../components/MediaSlot';
 import OmegaDoorwaySVG from '../components/OmegaDoorwaySVG';
+import ConsentCheckboxes from '../components/ConsentCheckboxes';
 import {
   CALC_ADDONS,
   CALC_CITIES,
@@ -10,6 +11,7 @@ import {
   formatRub,
   getDailyRate,
 } from '../data/omegaHybridData';
+import { LEGAL_ENTITY } from '../data/legalConfig';
 
 const STEP_LABELS = ['Город', 'Площадка', 'Модули', 'Срок', 'Монтаж', 'Смета'];
 const DURATION_OPTIONS = [1, 2, 3, 5, 7, 10];
@@ -32,6 +34,9 @@ export default function BriefPage({ onPlayReel }) {
   const [installId, setInstallId] = useState('1d');
   const [customInstallText, setCustomInstallText] = useState('');
   const [contactForm, setContactForm] = useState({ name: '', phone: '', comment: '' });
+  const [consentPdn, setConsentPdn] = useState(false);
+  const [consentMarketing, setConsentMarketing] = useState(false);
+  const [consentError, setConsentError] = useState(false);
   const [sent, setSent] = useState(false);
 
   const selectedCity = CALC_CITIES.find((c) => c.id === cityId) || CALC_CITIES[0];
@@ -88,6 +93,19 @@ export default function BriefPage({ onPlayReel }) {
   const submitBrief = (e) => {
     e.preventDefault();
     if (!contactForm.name.trim() || !contactForm.phone.trim()) return;
+    if (!consentPdn) {
+      setConsentError(true);
+      return;
+    }
+    setConsentError(false);
+    const _consentMeta = {
+      consentPdn: true,
+      consentPdnVersion: LEGAL_ENTITY.consentPdnVersion,
+      consentMarketing,
+      consentMarketingVersion: consentMarketing ? LEGAL_ENTITY.consentMarketingVersion : null,
+      acceptedAt: new Date().toISOString(),
+    };
+    void _consentMeta;
     setSent(true);
   };
 
@@ -736,12 +754,28 @@ export default function BriefPage({ onPlayReel }) {
                     placeholder="Телефон или @telegram *"
                     className="w-full border-b border-white/25 bg-transparent py-2 text-sm text-white placeholder-[#828282] focus:border-[#BF56FF] focus:outline-none"
                   />
+                  <ConsentCheckboxes
+                    idPrefix="brief-calc"
+                    compact
+                    consentPdn={consentPdn}
+                    onChangePdn={(val) => {
+                      setConsentPdn(val);
+                      if (val) setConsentError(false);
+                    }}
+                    consentMarketing={consentMarketing}
+                    onChangeMarketing={setConsentMarketing}
+                    showError={consentError}
+                  />
                   <button
                     type="submit"
                     className="btn-press w-full rounded-full border border-[#F9F9F9] bg-white/10 py-3 text-xs font-semibold uppercase tracking-[0.14em] text-white hover:border-[#FFFF00] hover:text-[#FFFF00]"
                   >
                     Отправить смету Роману Михайлову
                   </button>
+                  <p className="text-[10px] leading-relaxed text-[#828282]">
+                    Предварительный расчёт носит информационный характер и не является публичной
+                    офертой (ст. 437 ГК РФ).
+                  </p>
                 </form>
               ) : (
                 <div className="mt-5 rounded-xl border border-[#BF56FF]/40 bg-[#BF56FF]/10 p-4">
