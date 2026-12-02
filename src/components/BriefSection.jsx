@@ -5,30 +5,56 @@ import { LEGAL_ENTITY } from '../data/legalConfig';
 import ConsentCheckboxes from './ConsentCheckboxes';
 
 export default function BriefSection({ onOpenWizard }) {
-  const [form, setForm] = useState({ name: '', contact: '', format: '', message: '' });
+  const [form, setForm] = useState({ name: '', contact: '', format: '', message: '', website: '' });
   const [consentPdn, setConsentPdn] = useState(false);
   const [consentMarketing, setConsentMarketing] = useState(false);
   const [consentError, setConsentError] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+  const [leadCode, setLeadCode] = useState('');
   const [submitted, setSubmitted] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!form.name.trim() || !form.contact.trim()) return;
+    if (!form.name.trim() || !form.contact.trim() || submitting) return;
     if (!consentPdn) {
       setConsentError(true);
       return;
     }
     setConsentError(false);
-    // Consent audit metadata ready for Russian backend logging (152-FZ)
-    const _consentMeta = {
-      consentPdn: true,
-      consentPdnVersion: LEGAL_ENTITY.consentPdnVersion,
-      consentMarketing,
-      consentMarketingVersion: consentMarketing ? LEGAL_ENTITY.consentMarketingVersion : null,
-      acceptedAt: new Date().toISOString(),
-    };
-    void _consentMeta;
-    setSubmitted(true);
+    setSubmitError('');
+    setSubmitting(true);
+
+    try {
+      const resp = await fetch('/api/leads', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          source: 'brief_form',
+          name: form.name.trim(),
+          contact: form.contact.trim(),
+          format: form.format.trim(),
+          message: form.message.trim(),
+          website: form.website,
+          consentPdn: true,
+          consentPdnVersion: LEGAL_ENTITY.consentPdnVersion,
+          consentMarketing,
+          consentMarketingVersion: consentMarketing ? LEGAL_ENTITY.consentMarketingVersion : null,
+          acceptedAt: new Date().toISOString(),
+          pageUrl: window.location.href,
+        }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.ok) {
+        throw new Error(data.error || 'Не удалось отправить заявку. Попробуйте позже или напишите напрямую.');
+      }
+      setLeadCode(data.leadCode || '');
+      setSubmitted(true);
+    } catch (err) {
+      setSubmitError(err?.message || 'Ошибка соединения. Свяжитесь с нами по телефону или почте.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -155,6 +181,18 @@ export default function BriefSection({ onOpenWizard }) {
                   />
                 </div>
 
+                {/* Honeypot anti-spam field */}
+                <input
+                  type="text"
+                  name="website"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  aria-hidden="true"
+                  value={form.website}
+                  onChange={(e) => setForm({ ...form, website: e.target.value })}
+                  className="hidden"
+                />
+
                 <ConsentCheckboxes
                   idPrefix="brief-section"
                   consentPdn={consentPdn}
@@ -167,12 +205,17 @@ export default function BriefSection({ onOpenWizard }) {
                   showError={consentError}
                 />
 
+                {submitError && (
+                  <p className="text-xs text-[#ff7ab8]">{submitError}</p>
+                )}
+
                 <div className="pt-2 flex flex-wrap items-center gap-4">
                   <button
                     type="submit"
-                    className="btn-press rounded-full border border-[#F9F9F9] bg-white/[0.03] px-10 py-3.5 text-xs font-semibold uppercase tracking-[0.16em] text-white backdrop-blur-xl transition-all hover:scale-105 hover:border-[#FFFF00] hover:text-[#FFFF00]"
+                    disabled={submitting}
+                    className="btn-press rounded-full border border-[#F9F9F9] bg-white/[0.03] px-10 py-3.5 text-xs font-semibold uppercase tracking-[0.16em] text-white backdrop-blur-xl transition-all hover:scale-105 hover:border-[#FFFF00] hover:text-[#FFFF00] disabled:opacity-50 disabled:hover:scale-100"
                   >
-                    Отправить заявку
+                    {submitting ? 'Отправка...' : 'Отправить заявку'}
                   </button>
                   <span className="font-mono text-[11px] text-[#828282]">
                     Ответим в течение дня
@@ -185,6 +228,11 @@ export default function BriefSection({ onOpenWizard }) {
                 <h4 className="mt-4 font-display text-xl font-bold uppercase text-white">
                   Заявка получена!
                 </h4>
+                {leadCode && (
+                  <div className="mt-1 font-mono text-xs text-[#BF56FF]">
+                    Номер обращения: {leadCode}
+                  </div>
+                )}
                 <p className="mt-2 text-sm text-[#F9F9F9]/80">
                   {form.name}, спасибо! Роман Михайлов свяжется с вами по контакту{' '}
                   <span className="text-white font-medium">{form.contact}</span> и подготовит первый концепт.
@@ -193,10 +241,12 @@ export default function BriefSection({ onOpenWizard }) {
                   type="button"
                   onClick={() => {
                     setSubmitted(false);
+                    setLeadCode('');
+                    setSubmitError('');
                     setConsentPdn(false);
                     setConsentMarketing(false);
                     setConsentError(false);
-                    setForm({ name: '', contact: '', format: '', message: '' });
+                    setForm({ name: '', contact: '', format: '', message: '', website: '' });
                   }}
                   className="btn-press mt-5 rounded-full border border-white/25 px-5 py-2 text-xs uppercase tracking-[0.14em] text-white hover:border-[#BF56FF]"
                 >

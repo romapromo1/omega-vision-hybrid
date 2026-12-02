@@ -1,9 +1,9 @@
 {
 	email R.mikhaylov@omegapartners.ru
+	acme_ca https://acme-v02.api.letsencrypt.org/directory
 }
 
 (site_common) {
-	root * /srv
 	encode zstd gzip
 
 	header {
@@ -14,22 +14,31 @@
 		-Server
 	}
 
-	@static_cache {
-		path /assets/* /media/*
+	# Proxy backend leads API to internal Node.js service
+	handle /api/* {
+		reverse_proxy api:3001
 	}
-	header @static_cache Cache-Control "public, max-age=2592000, immutable"
 
-	@html_no_cache {
-		path / /index.html /privacy /privacy.html
+	handle {
+		root * /srv
+
+		@static_cache {
+			path /assets/* /media/*
+		}
+		header @static_cache Cache-Control "public, max-age=2592000, immutable"
+
+		@html_no_cache {
+			path / /index.html /privacy /privacy.html
+		}
+		header @html_no_cache Cache-Control "no-cache"
+
+		# Direct standalone 152-FZ privacy page at /privacy and /privacy.html
+		@privacy_clean path /privacy /privacy/
+		rewrite @privacy_clean /privacy.html
+
+		try_files {path} /index.html
+		file_server
 	}
-	header @html_no_cache Cache-Control "no-cache"
-
-	# Direct standalone 152-FZ privacy page at /privacy and /privacy.html
-	@privacy_clean path /privacy /privacy/
-	rewrite @privacy_clean /privacy.html
-
-	try_files {path} /index.html
-	file_server
 }
 
 # Redirect www -> apex domain

@@ -1,10 +1,27 @@
 services:
+  api:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: omega-vision-api
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - PORT=3001
+      - DATA_DIR=/data
+    volumes:
+      - leads_data:/data
+
   web:
     build:
       context: .
       dockerfile: Dockerfile
     container_name: omega-vision-web
     restart: unless-stopped
+    depends_on:
+      - api
     ports:
       - "80:80"
       - "443:443"
@@ -15,5 +32,6 @@ services:
       - caddy_config:/config
 
 volumes:
+  leads_data:
   caddy_data:
   caddy_config:

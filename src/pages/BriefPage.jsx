@@ -33,10 +33,13 @@ export default function BriefPage({ onPlayReel }) {
   const [days, setDays] = useState(3);
   const [installId, setInstallId] = useState('1d');
   const [customInstallText, setCustomInstallText] = useState('');
-  const [contactForm, setContactForm] = useState({ name: '', phone: '', comment: '' });
+  const [contactForm, setContactForm] = useState({ name: '', phone: '', comment: '', website: '' });
   const [consentPdn, setConsentPdn] = useState(false);
   const [consentMarketing, setConsentMarketing] = useState(false);
   const [consentError, setConsentError] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+  const [leadCode, setLeadCode] = useState('');
   const [sent, setSent] = useState(false);
 
   const selectedCity = CALC_CITIES.find((c) => c.id === cityId) || CALC_CITIES[0];
@@ -90,23 +93,70 @@ export default function BriefPage({ onPlayReel }) {
     setDays(v.recDays);
   };
 
-  const submitBrief = (e) => {
+  const submitBrief = async (e) => {
     e.preventDefault();
-    if (!contactForm.name.trim() || !contactForm.phone.trim()) return;
+    if (!contactForm.name.trim() || !contactForm.phone.trim() || submitting) return;
     if (!consentPdn) {
       setConsentError(true);
       return;
     }
     setConsentError(false);
-    const _consentMeta = {
-      consentPdn: true,
-      consentPdnVersion: LEGAL_ENTITY.consentPdnVersion,
-      consentMarketing,
-      consentMarketingVersion: consentMarketing ? LEGAL_ENTITY.consentMarketingVersion : null,
-      acceptedAt: new Date().toISOString(),
-    };
-    void _consentMeta;
-    setSent(true);
+    setSubmitError('');
+    setSubmitting(true);
+
+    const modulesList = onlyRental
+      ? ['Только аренда VISIONBOX']
+      : [
+          ...selectedAddonsList.map((a) => a.label),
+          ...(customAddonEnabled
+            ? [`Своё / кастом${customAddonText.trim() ? `: ${customAddonText.trim()}` : ''}`]
+            : []),
+        ];
+
+    const cityLabel = selectedCity.custom
+      ? customCity.trim()
+        ? `${selectedCity.label} (${customCity.trim()})`
+        : selectedCity.label
+      : selectedCity.label;
+
+    try {
+      const resp = await fetch('/api/leads', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          source: 'calculator',
+          name: contactForm.name.trim(),
+          contact: contactForm.phone.trim(),
+          format: selectedVenue.label,
+          message: contactForm.comment.trim(),
+          website: contactForm.website,
+          estimate: {
+            city: cityLabel,
+            venue: selectedVenue.label,
+            days: `${days} сут.`,
+            install: installDisplay,
+            modules: modulesList,
+            headline: formatEstimateHeadline(),
+          },
+          consentPdn: true,
+          consentPdnVersion: LEGAL_ENTITY.consentPdnVersion,
+          consentMarketing,
+          consentMarketingVersion: consentMarketing ? LEGAL_ENTITY.consentMarketingVersion : null,
+          acceptedAt: new Date().toISOString(),
+          pageUrl: window.location.href,
+        }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.ok) {
+        throw new Error(data.error || 'Не удалось отправить смету. Попробуйте позже.');
+      }
+      setLeadCode(data.leadCode || '');
+      setSent(true);
+    } catch (err) {
+      setSubmitError(err?.message || 'Ошибка соединения. Свяжитесь с нами по телефону или почте.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const formatEstimateHeadline = () => {
@@ -754,6 +804,16 @@ export default function BriefPage({ onPlayReel }) {
                     placeholder="Телефон или @telegram *"
                     className="w-full border-b border-white/25 bg-transparent py-2 text-sm text-white placeholder-[#828282] focus:border-[#BF56FF] focus:outline-none"
                   />
+                  <input
+                    type="text"
+                    name="website"
+                    tabIndex={-1}
+                    autoComplete="off"
+                    aria-hidden="true"
+                    value={contactForm.website}
+                    onChange={(e) => setContactForm({ ...contactForm, website: e.target.value })}
+                    className="hidden"
+                  />
                   <ConsentCheckboxes
                     idPrefix="brief-calc"
                     compact
@@ -766,11 +826,15 @@ export default function BriefPage({ onPlayReel }) {
                     onChangeMarketing={setConsentMarketing}
                     showError={consentError}
                   />
+                  {submitError && (
+                    <p className="text-[11px] text-[#ff7ab8]">{submitError}</p>
+                  )}
                   <button
                     type="submit"
-                    className="btn-press w-full rounded-full border border-[#F9F9F9] bg-white/10 py-3 text-xs font-semibold uppercase tracking-[0.14em] text-white hover:border-[#FFFF00] hover:text-[#FFFF00]"
+                    disabled={submitting}
+                    className="btn-press w-full rounded-full border border-[#F9F9F9] bg-white/10 py-3 text-xs font-semibold uppercase tracking-[0.14em] text-white hover:border-[#FFFF00] hover:text-[#FFFF00] disabled:opacity-50"
                   >
-                    Отправить смету Роману Михайлову
+                    {submitting ? 'Отправка...' : 'Отправить смету Роману Михайлову'}
                   </button>
                   <p className="text-[10px] leading-relaxed text-[#828282]">
                     Предварительный расчёт носит информационный характер и не является публичной
@@ -783,6 +847,11 @@ export default function BriefPage({ onPlayReel }) {
                   <div className="mt-2 font-display text-sm font-bold uppercase text-white">
                     Расчёт передан!
                   </div>
+                  {leadCode && (
+                    <div className="mt-1 font-mono text-[11px] text-[#BF56FF]">
+                      Номер расчёта: {leadCode}
+                    </div>
+                  )}
                   <p className="mt-1 text-xs text-[#F9F9F9]/80">
                     Мы свяжемся по контакту {contactForm.phone} и подготовим первый концепт за 1 день.
                   </p>
