@@ -69,7 +69,7 @@ export default function AboutPage({ onNavigate, onPlayReel }) {
               Мы создаём <span className="clipped-violet-blue">phygital</span>
             </h1>
             <p className="mt-5 max-w-2xl text-base sm:text-lg leading-relaxed text-[#F9F9F9]/80">
-              Мы создаём интерактивные 3D-продукты, которые притягивают взгляд и вовлекают гостей в диалог с брендом. Собственные экраны VisionBox, in-house разработка и 3D-продакшн, ИИ-продукты, а также премиальная indoor-сеть — всё внутри одной студии.
+              Мы создаём интерактивные <span className="whitespace-nowrap">3D-продукты</span>, которые притягивают взгляд и вовлекают гостей в диалог с брендом. Собственные экраны VisionBox, <span className="whitespace-nowrap">in-house</span> разработка и <span className="whitespace-nowrap">3D-продакшн</span>, <span className="whitespace-nowrap">ИИ-продукты</span>, а также <span className="whitespace-nowrap">премиальная indoor-сеть</span> — всё внутри одной студии.
             </p>
           </div>
 
