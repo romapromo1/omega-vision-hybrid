@@ -69,7 +69,7 @@ export default function AboutPage({ onNavigate, onPlayReel }) {
               Мы создаём <span className="clipped-violet-blue">phygital</span>
             </h1>
             <p className="mt-5 max-w-2xl text-base sm:text-lg leading-relaxed text-[#F9F9F9]/80">
-              Omega Vision — не агентство и не просто подрядчик по экранам. Мы соединяем собственное 86″ 4K железо, 3D-продакшн, компьютерное зрение и генеративный ИИ в законченный продукт под ключ.
+              Мы создаём интерактивные 3D-продукты, которые притягивают взгляд и вовлекают гостей в диалог с брендом. Собственные экраны VisionBox, in-house 3D-продакшн, ИИ-разработка и премиальная indoor-сеть — всё внутри одной студии.
             </p>
           </div>
 
