@@ -229,7 +229,7 @@ export const WORKS_COLLECTION = [
     challenge: 'Донести бренд-сообщение до предпринимателей и топ-специалистов вне цифровой баннерной слепоты.',
     solution: 'Размещение 86″ 4K VisionBox в лаунж-зонах и у панорамных кортов Padel Hub, Champion, First, Lunda, Nevel.',
     result: 'Повторяемый контакт ~5,5 тыс. раз в день, спецпроекты с 3D-ракетками и эксклюзивным эфиром.',
-    image: './media/padel-seligerskaya-megafon.jpg',
+    image: './media/padel-network-matte-grey.jpg',
     reelDuration: '0:43',
     hasVideoPlaceholder: true,
   },
