@@ -13,11 +13,12 @@ const STUDIO_TRACKS = [
   },
   {
     num: '02',
-    title: 'Голографические скульптуры и 4K Motion',
+    title: '3D-Контент & Motion Design',
     timing: 'от 1 дня · от 40 000 ₽',
     desc: 'Вертикальные 2160×3840 ролики с парящими объектами и тенями на внутренних стенках световой камеры. Заметны с 25 метров в любом павильоне.',
     image: './media/visionbox-daylight-sculpture.jpg',
-    duration: '0:40',
+    video: './media/studio-3d-motion-reel.mp4',
+    duration: '0:25',
   },
   {
     num: '03',
@@ -97,6 +98,7 @@ export default function StudioPage({ onNavigate, onPlayReel }) {
                     title: track.title,
                     subtitle: track.desc,
                     image: track.image,
+                    video: track.video,
                     duration: track.duration,
                   })
                 }
