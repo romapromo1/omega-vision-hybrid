@@ -311,21 +311,43 @@ export default function HeroLogo({
               aria-hidden="true"
             >
               <defs>
-                <linearGradient id="ovOmegaBase" x1="15%" y1="0%" x2="85%" y2="100%">
-                  <stop offset="0%" stopColor="#0038FF" />
-                  <stop offset="52%" stopColor="#5E14E8" />
-                  <stop offset="100%" stopColor="#8B18E2" />
+                <linearGradient id="ovOmegaBase" x1="0%" y1="15%" x2="100%" y2="85%">
+                  <stop offset="0%" stopColor="#2E1DFF" />
+                  <stop offset="34%" stopColor="#6D1BFF" />
+                  <stop offset="70%" stopColor="#B822FA" />
+                  <stop offset="100%" stopColor="#F028CF" />
                 </linearGradient>
+                <radialGradient id="ovOmegaBloom" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stopColor="#F8C4FF" stopOpacity="0.82" />
+                  <stop offset="42%" stopColor="#DF6BFF" stopOpacity="0.44" />
+                  <stop offset="100%" stopColor="#8F26FF" stopOpacity="0" />
+                </radialGradient>
+                <clipPath id="ovOmegaClip">
+                  {OMEGA_PATHS.map((d, i) => (
+                    <path key={`oc-${i}`} d={d} />
+                  ))}
+                </clipPath>
                 <radialGradient ref={omegaGradRef} id="ovOmegaSpot" cx="50%" cy="50%" r="28%" fx="50%" fy="50%">
                   <stop ref={(el) => (omegaStopsRef.current[0] = el)} offset="0%" stopColor="rgb(255,232,252)" stopOpacity="1" />
                   <stop ref={(el) => (omegaStopsRef.current[1] = el)} offset="48%" stopColor="rgb(255,143,240)" stopOpacity="0.92" />
                   <stop ref={(el) => (omegaStopsRef.current[2] = el)} offset="100%" stopColor="rgb(255,143,240)" stopOpacity="0" />
                 </radialGradient>
               </defs>
-              <g fill="url(#ovOmegaBase)">
+              <g
+                fill="url(#ovOmegaBase)"
+                style={{ filter: 'drop-shadow(0 0 20px rgba(176, 42, 255, 0.45))' }}
+              >
                 {OMEGA_PATHS.map((d, i) => (
                   <path key={`ob-${i}`} d={d} />
                 ))}
+              </g>
+              {/* Selective lighter lilac-pink accents on specific strokes for depth & contrast */}
+              <g clipPath="url(#ovOmegaClip)" opacity="0.72">
+                <circle cx="112" cy="112" r="92" fill="url(#ovOmegaBloom)" />
+                <circle cx="520" cy="248" r="102" fill="url(#ovOmegaBloom)" />
+                <circle cx="826" cy="96" r="88" fill="url(#ovOmegaBloom)" />
+                <circle cx="1148" cy="252" r="104" fill="url(#ovOmegaBloom)" />
+                <circle cx="1444" cy="116" r="92" fill="url(#ovOmegaBloom)" />
               </g>
               <g ref={omegaSpotGroupRef} fill="url(#ovOmegaSpot)" opacity="0">
                 {OMEGA_PATHS.map((d, i) => (
@@ -355,21 +377,42 @@ export default function HeroLogo({
               aria-hidden="true"
             >
               <defs>
-                <linearGradient id="ovVisionBase" x1="15%" y1="0%" x2="85%" y2="100%">
-                  <stop offset="0%" stopColor="#2628FF" />
-                  <stop offset="50%" stopColor="#6D16E6" />
-                  <stop offset="100%" stopColor="#9D1CE0" />
+                <linearGradient id="ovVisionBase" x1="0%" y1="20%" x2="100%" y2="80%">
+                  <stop offset="0%" stopColor="#F22CD4" />
+                  <stop offset="36%" stopColor="#A624FF" />
+                  <stop offset="70%" stopColor="#5D22FF" />
+                  <stop offset="100%" stopColor="#3124FF" />
                 </linearGradient>
+                <radialGradient id="ovVisionBloom" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stopColor="#F5B8FF" stopOpacity="0.78" />
+                  <stop offset="44%" stopColor="#CC66FF" stopOpacity="0.4" />
+                  <stop offset="100%" stopColor="#6D28FF" stopOpacity="0" />
+                </radialGradient>
+                <clipPath id="ovVisionClip">
+                  {VISION_PATHS.map((d, i) => (
+                    <path key={`vc-${i}`} d={d} />
+                  ))}
+                </clipPath>
                 <radialGradient ref={visionGradRef} id="ovVisionSpot" cx="50%" cy="50%" r="28%" fx="50%" fy="50%">
                   <stop ref={(el) => (visionStopsRef.current[0] = el)} offset="0%" stopColor="rgb(255,232,252)" stopOpacity="1" />
                   <stop ref={(el) => (visionStopsRef.current[1] = el)} offset="48%" stopColor="rgb(255,143,240)" stopOpacity="0.92" />
                   <stop ref={(el) => (visionStopsRef.current[2] = el)} offset="100%" stopColor="rgb(255,143,240)" stopOpacity="0" />
                 </radialGradient>
               </defs>
-              <g fill="url(#ovVisionBase)">
+              <g
+                fill="url(#ovVisionBase)"
+                style={{ filter: 'drop-shadow(0 0 20px rgba(176, 42, 255, 0.42))' }}
+              >
                 {VISION_PATHS.map((d, i) => (
                   <path key={`vb-${i}`} d={d} />
                 ))}
+              </g>
+              {/* Selective lighter violet-pink highlights on VISION strokes */}
+              <g clipPath="url(#ovVisionClip)" opacity="0.68">
+                <circle cx="155" cy="450" r="96" fill="url(#ovVisionBloom)" />
+                <circle cx="536" cy="540" r="106" fill="url(#ovVisionBloom)" />
+                <circle cx="968" cy="435" r="102" fill="url(#ovVisionBloom)" />
+                <circle cx="1295" cy="560" r="94" fill="url(#ovVisionBloom)" />
               </g>
               <g ref={visionSpotGroupRef} fill="url(#ovVisionSpot)" opacity="0">
                 {VISION_PATHS.map((d, i) => (

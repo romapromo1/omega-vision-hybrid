@@ -18,7 +18,7 @@ const STUDIO_TRACKS = [
     desc: 'Вертикальные 2160×3840 ролики с парящими объектами и тенями на внутренних стенках световой камеры. Заметны с 25 метров в любом павильоне.',
     image: './media/visionbox-daylight-sculpture.jpg',
     video: './media/studio-3d-motion-reel.mp4',
-    duration: '0:25',
+    duration: '0:38',
   },
   {
     num: '03',

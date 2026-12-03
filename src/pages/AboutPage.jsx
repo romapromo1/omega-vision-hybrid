@@ -97,7 +97,8 @@ export default function AboutPage({ onNavigate, onPlayReel }) {
                 subtitle: srv.short,
                 detail: srv.detail,
                 image: img,
-                duration: '0:42',
+                video: srv.video,
+                duration: srv.duration || '0:42',
               });
 
             const handleCardClick = () => {

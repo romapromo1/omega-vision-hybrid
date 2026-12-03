@@ -67,7 +67,7 @@ const FINISH_PRESETS = {
       clearcoatRoughness: 0.22,
       envMapIntensity: 1.75,
     },
-    grilleColor: '#252933',
+    grilleColor: '#3E4452',
     seal: { color: '#14161D', metalness: 0.08, roughness: 0.62, envMapIntensity: 0.25 },
     nickel: { color: '#D6DCE6', metalness: 0.92, roughness: 0.18, envMapIntensity: 2.1 },
   },
@@ -81,7 +81,7 @@ const FINISH_PRESETS = {
       clearcoatRoughness: 0.22,
       envMapIntensity: 2.0,
     },
-    grilleColor: '#565C68',
+    grilleColor: '#606775',
     seal: { color: '#14161A', metalness: 0.1, roughness: 0.62, envMapIntensity: 0.25 },
     nickel: { color: '#E2E8F0', metalness: 0.92, roughness: 0.16, envMapIntensity: 2.2 },
   },
@@ -624,57 +624,6 @@ function InnerFloatingObject({ mode = 'sculpture', onStartInteractive }) {
   );
 }
 
-function createSpeakerGrilleTexture() {
-  if (typeof document === 'undefined') return null;
-  const w = 512;
-  const h = 160;
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-
-  ctx.clearRect(0, 0, w, h);
-  const cols = 16;
-  const rows = 5;
-  const cellW = w / cols;
-  const cellH = h / rows;
-  const pad = Math.min(cellW, cellH) * 0.14;
-
-  ctx.fillStyle = 'rgba(10, 12, 18, 0.92)';
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const x0 = c * cellW + pad;
-      const y0 = r * cellH + pad;
-      const x1 = (c + 1) * cellW - pad;
-      const y1 = (r + 1) * cellH - pad;
-      // Match original CAD square divided diagonally into 2 crisp anti-aliased triangles
-      ctx.beginPath();
-      ctx.moveTo(x0, y0);
-      ctx.lineTo(x1 - pad * 0.6, y0);
-      ctx.lineTo(x0, y1 - pad * 0.6);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x1, y0 + pad * 0.6);
-      ctx.lineTo(x0 + pad * 0.6, y1);
-      ctx.closePath();
-      ctx.fill();
-    }
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.generateMipmaps = true;
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.anisotropy = 8;
-  tex.needsUpdate = true;
-  return tex;
-}
-
 function VisionBoxModel({
   finish = 'obsidian',
   objectMode = 'sculpture',
@@ -686,9 +635,6 @@ function VisionBoxModel({
 }) {
   const [sourceScene, setSourceScene] = useState(() => cachedGltf);
   const tiltGroupRef = useRef(null);
-  const speakerTex = useMemo(() => createSpeakerGrilleTexture(), []);
-
-  useEffect(() => () => speakerTex?.dispose(), [speakerTex]);
 
   const cursorUniforms = useMemo(
     () => ({
@@ -735,10 +681,10 @@ function VisionBoxModel({
       side: THREE.DoubleSide,
     });
     const recessShadowMat = new THREE.MeshStandardMaterial({
-      color: '#111318',
-      metalness: 0.15,
-      roughness: 0.72,
-      envMapIntensity: 0.25,
+      color: initialPreset.grilleColor,
+      metalness: 0.08,
+      roughness: 0.84,
+      envMapIntensity: 0.45,
     });
     const sealMat = new THREE.MeshStandardMaterial(initialPreset.seal);
     const nickelMat = new THREE.MeshStandardMaterial(initialPreset.nickel);
@@ -763,12 +709,11 @@ function VisionBoxModel({
       if (child.isMesh) {
         const matName = child.material?.name || '';
         const objName = child.name || '';
-        // Hide front glazing AND high-frequency sub-pixel 3D perforated grille meshes (replaced by mipmapped decals so mobile has zero shimmer)
+        // Hide only front optical cover glass; keep native CAD perforated speaker/vent grilles intact
         if (
           matName.includes('Anti-reflective front glazing') ||
           objName.includes('Optical_cover_glass') ||
-          objName.includes('Optical cover glass') ||
-          objName.toLowerCase().includes('perforated')
+          objName.includes('Optical cover glass')
         ) {
           child.visible = false;
           return;
@@ -811,13 +756,15 @@ function VisionBoxModel({
   useEffect(() => {
     const mats = materialsRef.current;
     if (!mats) return;
-    const { housingMat, sealMat, nickelMat } = mats;
+    const { housingMat, recessShadowMat, sealMat, nickelMat } = mats;
     housingMat.color.set(preset.housing.color);
     housingMat.metalness = preset.housing.metalness;
     housingMat.roughness = preset.housing.roughness;
     housingMat.clearcoat = preset.housing.clearcoat;
     housingMat.clearcoatRoughness = preset.housing.clearcoatRoughness;
     housingMat.envMapIntensity = preset.housing.envMapIntensity;
+
+    recessShadowMat.color.set(preset.grilleColor);
 
     sealMat.color.set(preset.seal.color);
     sealMat.metalness = preset.seal.metalness;
@@ -907,69 +854,6 @@ function VisionBoxModel({
             <mesh position={[0, 1.1, 0.06]} receiveShadow>
               <boxGeometry args={[1.08, 1.88, 0.48]} />
               <meshStandardMaterial color="#A8B0BE" roughness={0.88} />
-            </mesh>
-          </group>
-        )}
-
-        {/* Clean Mipmapped Triangular Speaker & Rear Vent Grilles (zero sub-pixel aliasing on phones) */}
-        {speakerTex && (
-          <group>
-            {/* Front left & right stereo speaker grilles matching exact GLB coordinates */}
-            <mesh position={[-0.28, 2.134, 0.3008]}>
-              <planeGeometry args={[0.245, 0.082]} />
-              <meshStandardMaterial
-                map={speakerTex}
-                transparent
-                roughness={0.88}
-                metalness={0.04}
-                polygonOffset
-                polygonOffsetFactor={-1}
-              />
-            </mesh>
-            <mesh position={[0.28, 2.134, 0.3008]}>
-              <planeGeometry args={[0.245, 0.082]} />
-              <meshStandardMaterial
-                map={speakerTex}
-                transparent
-                roughness={0.88}
-                metalness={0.04}
-                polygonOffset
-                polygonOffsetFactor={-1}
-              />
-            </mesh>
-            {/* Rear top & bottom vent grilles */}
-            <mesh position={[0, 2.085, -0.2968]} rotation={[0, Math.PI, 0]}>
-              <planeGeometry args={[0.88, 0.09]} />
-              <meshStandardMaterial
-                map={speakerTex}
-                transparent
-                roughness={0.85}
-                metalness={0.05}
-                polygonOffset
-                polygonOffsetFactor={-1}
-              />
-            </mesh>
-            <mesh position={[-0.32, 0.112, -0.3025]} rotation={[0, Math.PI, 0]}>
-              <planeGeometry args={[0.3, 0.068]} />
-              <meshStandardMaterial
-                map={speakerTex}
-                transparent
-                roughness={0.85}
-                metalness={0.05}
-                polygonOffset
-                polygonOffsetFactor={-1}
-              />
-            </mesh>
-            <mesh position={[0.32, 0.112, -0.3025]} rotation={[0, Math.PI, 0]}>
-              <planeGeometry args={[0.3, 0.068]} />
-              <meshStandardMaterial
-                map={speakerTex}
-                transparent
-                roughness={0.85}
-                metalness={0.05}
-                polygonOffset
-                polygonOffsetFactor={-1}
-              />
             </mesh>
           </group>
         )}
